@@ -41,6 +41,9 @@ function prompt(datos) {
     `- Elige la montaña principal SOLO de esa lista, escribiendo su nombre exactamente igual. Nunca inventes un nombre fuera de la lista.\n` +
     `- La principal es la que DOMINA el centro de la foto por su silueta y tamaño aparente, no necesariamente la más alta de la lista ni la más cercana: una cumbre altísima a un lado del encuadre es secundaria, y una aguja inconfundible en el centro manda aunque otra la supere en altitud.\n` +
     `- Una candidata marcada como TAPADA por el relieve no puede ser ni la principal ni una visible, aunque su rumbo coincida con el centro: el terreno intermedio la oculta.\n` +
+    (datos.horizonte
+      ? `- La segunda imagen es el horizonte sintético: la silueta del relieve que debería verse desde ese punto y rumbo, con las cumbres visibles etiquetadas y el centro marcado con línea discontinua. Compara la silueta de la foto con ese perfil para decidir.\n`
+      : '') +
     `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una.\n` +
     `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
     `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +
@@ -87,6 +90,8 @@ async function preguntar(proveedor, clave, datos) {
       model: proveedor.modelo, temperature: 0.2, max_tokens: 1200, stream: false,
       messages: [{ role: 'user', content: [
         { type: 'image_url', image_url: { url: datos.foto } },
+        ...(datos.horizonte
+          ? [{ type: 'image_url', image_url: { url: datos.horizonte } }] : []),
         { type: 'text', text: prompt(datos) },
       ]}],
     }),

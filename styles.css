@@ -45,3 +45,6 @@ body{padding-bottom:env(safe-area-inset-bottom)}
   header,main,footer{max-width:820px}
   .camara{max-height:72vh}
 }
+#figuraHorizonte{margin:14px 0}
+#horizonte{width:100%;height:auto;border-radius:12px;background:#dcebf5}
+#figuraHorizonte figcaption{color:var(--suave);font-size:.88rem;margin-top:6px}
