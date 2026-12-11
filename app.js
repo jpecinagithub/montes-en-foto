@@ -254,16 +254,27 @@ async function generarHorizonte(pos, rumboCamara, candidatas) {
   ctx.beginPath(); ctx.moveTo(x(0), 0); ctx.lineTo(x(0), H); ctx.stroke();
   ctx.setLineDash([]);
   ctx.font = '600 19px system-ui, sans-serif'; ctx.textAlign = 'center';
-  let etiquetaN = 0;
-  for (const c of candidatas) {
-    if (c.visibleRelieve === false || c.diferenciaDeg === null ||
-        Math.abs(c.diferenciaDeg) > 52 || c.alturaAparenteDeg === null) continue;
+  const etiquetables = candidatas
+    .filter(c => c.visibleRelieve !== false && c.diferenciaDeg !== null &&
+      Math.abs(c.diferenciaDeg) <= 52 && c.alturaAparenteDeg !== null)
+    .sort((a, b) => b.alturaAparenteDeg - a.alturaAparenteDeg).slice(0, 8)
+    .sort((a, b) => a.diferenciaDeg - b.diferenciaDeg);
+  const carriles = [];
+  for (const c of etiquetables) {
     const cx = x(c.diferenciaDeg), cy = y(c.alturaAparenteDeg);
     ctx.fillStyle = '#ffb454';
     ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#10231c';
     const etiqueta = c.nombre.length > 24 ? c.nombre.slice(0, 23) + '…' : c.nombre;
-    ctx.fillText(etiqueta, Math.min(Math.max(cx, 90), W - 90), Math.max(cy - 14 - (etiquetaN++ % 3) * 24, 22));
+    const ancho = ctx.measureText(etiqueta).width;
+    const lx = Math.min(Math.max(cx, ancho / 2 + 4), W - ancho / 2 - 4);
+    let carril = 0;
+    while (carriles[carril] !== undefined && lx - ancho / 2 < carriles[carril] + 8) carril++;
+    carriles[carril] = lx + ancho / 2;
+    const ly = Math.max(cy - 16 - carril * 26, 22);
+    ctx.strokeStyle = 'rgba(220,235,245,.9)'; ctx.lineWidth = 4;
+    ctx.strokeText(etiqueta, lx, ly);
+    ctx.fillStyle = '#10231c';
+    ctx.fillText(etiqueta, lx, ly);
   }
   $('figuraHorizonte').hidden = false;
   return canvas.toDataURL('image/jpeg', 0.82);
