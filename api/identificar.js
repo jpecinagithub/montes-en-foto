@@ -21,7 +21,7 @@ const PROVEEDORES = [
 // cola: solo se consulta si el primer modelo no dice «seguro».
 const SEGUNDA_OPINION = { nombre: 'Qwen3.8-Flash-Next (AI Horde)',
   endpoint: 'https://oai.aihorde.net/v1/chat/completions',
-  modelo: 'Qwen/Qwen3.8-Flash-Next', variable: 'AIHORDE_API_KEY' };
+  modelo: 'Qwen/Qwen3.8-Flash-Next', variable: 'AIHORDE_API_KEY', timeoutMs: 100000 };
 
 function prompt(datos) {
   const { posicion, rumbo, hora, candidatas } = datos;
@@ -103,7 +103,7 @@ async function preguntar(proveedor, clave, datos) {
         { type: 'text', text: prompt(datos) },
       ]}],
     }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(proveedor.timeoutMs || 45000),
   });
   if (!respuesta.ok) {
     const error = new Error(`${proveedor.nombre} respondió ${respuesta.status}`);
