@@ -139,7 +139,7 @@ export default async function handler(req, res) {
     try {
       const parsed = await preguntar(proveedor, proveedor.clave, datos);
       const resultado = { ...validar(parsed, candidatas), modelo: proveedor.nombre };
-      const claveHorde = process.env[SEGUNDA_OPINION.variable];
+      const claveHorde = process.env[SEGUNDA_OPINION.variable] || '0000000000'; // anónima si no hay clave
       if (resultado.confianza !== 'seguro' && claveHorde) {
         try {
           const segunda = validar(await preguntar(SEGUNDA_OPINION, claveHorde, datos), candidatas);
