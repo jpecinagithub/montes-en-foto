@@ -228,47 +228,21 @@ async function anotarVisibilidad(pos, candidatas) {
 // imagen para que compare siluetas, no solo nombres.
 async function generarHorizonte(pos, rumboCamara, candidatas) {
   if (rumboCamara === null || rumboCamara === undefined) return null;
-  const desplazamientos = [];
-  for (let d = -54; d <= 54; d += 3) desplazamientos.push(d);
-  const distancias = [];
-  for (let i = 0; i < 18; i++) distancias.push(800 * Math.pow(60000 / 800, i / 17));
-  const destino = (rumbo, metros) => {
-    const delta = metros / 6371000, theta = rumbo * Math.PI / 180;
-    const lat1 = pos.lat * Math.PI / 180, lon1 = pos.lon * Math.PI / 180;
-    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(delta) +
-      Math.cos(lat1) * Math.sin(delta) * Math.cos(theta));
-    const lon2 = lon1 + Math.atan2(Math.sin(theta) * Math.sin(delta) * Math.cos(lat1),
-      Math.cos(delta) - Math.sin(lat1) * Math.sin(lat2));
-    return [lat2 * 180 / Math.PI, lon2 * 180 / Math.PI];
-  };
-  const puntos = [[pos.lat, pos.lon]];
-  for (const d of desplazamientos)
-    for (const metros of distancias) puntos.push(destino(rumboCamara + d, metros));
-  const elevaciones = [];
-  for (let i = 0; i < puntos.length; i += 100) {
-    const lote = puntos.slice(i, i + 100);
-    const url = 'https://api.open-meteo.com/v1/elevation?latitude=' +
-      lote.map(p => p[0].toFixed(5)).join(',') + '&longitude=' +
-      lote.map(p => p[1].toFixed(5)).join(',');
-    const respuesta = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!respuesta.ok) throw new Error('Open-Meteo ' + respuesta.status);
-    elevaciones.push(...(await respuesta.json()).elevation);
-  }
-  const altObs = (Number.isFinite(pos.altitud) ? pos.altitud : elevaciones[0]) + 2;
-  const angulos = desplazamientos.map((_, i) => {
-    let maximo = -2;
-    distancias.forEach((metros, j) => {
-      const ele = elevaciones[1 + i * distancias.length + j];
-      const angulo = Math.atan2(ele - altObs - (metros * metros) / (2 * 6371000), metros) * 180 / Math.PI;
-      if (angulo > maximo) maximo = angulo;
-    });
-    return maximo;
+  const params = new URLSearchParams({
+    lat: pos.lat.toFixed(3), lon: pos.lon.toFixed(3),
+    rumbo: Math.round(rumboCamara),
+    ...(Number.isFinite(pos.altitud) ? { alt: Math.round(pos.altitud) } : {}),
   });
+  const respuesta = await fetch('/api/horizonte?' + params,
+    { signal: AbortSignal.timeout(30000) });
+  const datos = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) throw new Error(datos.error || ('servidor ' + respuesta.status));
+  const { desplazamientos, angulos } = datos;
   const canvas = $('horizonte');
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   const maxAng = Math.max(4, ...angulos) * 1.15, minAng = -2;
-  const x = d => (d + 54) / 108 * W;
+  const x = d => (d + 52) / 104 * W;
   const y = a => H - (a - minAng) / (maxAng - minAng) * H;
   ctx.fillStyle = '#dcebf5'; ctx.fillRect(0, 0, W, H);
   ctx.beginPath(); ctx.moveTo(0, H);
