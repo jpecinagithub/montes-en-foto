@@ -1,0 +1,8 @@
+{
+  "name": "montes-en-foto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Identifica las montañas de una foto con GPS, brújula, OpenStreetMap y GLM-4.6V-Flash.",
+  "scripts": { "test": "node tests/geo.test.mjs" }
+}

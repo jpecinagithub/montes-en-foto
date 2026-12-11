@@ -1,0 +1,11 @@
+{
+  "name": "Montes en foto",
+  "short_name": "Montes",
+  "description": "Identifica las montañas de una foto con GPS, brújula y cartografía.",
+  "lang": "es",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0e241e",
+  "theme_color": "#14342b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

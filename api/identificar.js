@@ -1,0 +1,111 @@
+// Función serverless (Vercel): recibe foto + GPS + rumbo + candidatas y
+// pregunta a GLM-4.6V-Flash (Z.ai). La clave vive SOLO en la variable de
+// entorno ZAI_API_KEY del servidor; nunca en el código ni en el navegador.
+
+const ENDPOINT = 'https://api.z.ai/api/paas/v4/chat/completions';
+const MODELO = 'glm-4.6v-flash';
+
+function prompt(datos) {
+  const { posicion, rumbo, hora, candidatas } = datos;
+  const lista = candidatas.map((c, i) =>
+    `${i + 1}. ${c.nombre}${c.ele ? `, ${c.ele} m` : ', altitud desconocida'}, ` +
+    `${c.distanciaKm} km, rumbo ${c.rumbo}°` +
+    (c.diferenciaDeg !== null && c.diferenciaDeg !== undefined
+      ? `, ${Math.abs(c.diferenciaDeg)}° a la ${c.diferenciaDeg < 0 ? 'izquierda' : 'derecha'} del centro (${c.posicionFoto})`
+      : '') +
+    (c.alturaAparenteDeg !== null && c.alturaAparenteDeg !== undefined
+      ? `, sobresale ${c.alturaAparenteDeg}° sobre el horizonte` : '')
+  ).join('\n');
+  return `Eres un experto en montañas de España. Te doy una foto hecha desde ` +
+    `${posicion.lat.toFixed(5)}, ${posicion.lon.toFixed(5)}` +
+    (posicion.altitud ? ` a ${Math.round(posicion.altitud)} m de altitud` : '') +
+    (rumbo !== null && rumbo !== undefined ? `, mirando hacia el rumbo ${Math.round(rumbo)}°` : ', sin rumbo de brújula fiable') +
+    (hora ? `, el ${hora}` : '') + `.\n\n` +
+    `Estas son las ÚNICAS cumbres con nombre que la cartografía (OpenStreetMap) sitúa delante, ` +
+    `ordenadas por lo que sobresalen en el horizonte:\n${lista}\n\n` +
+    `Reglas estrictas:\n` +
+    `- Elige la montaña principal SOLO de esa lista, escribiendo su nombre exactamente igual. Nunca inventes un nombre fuera de la lista.\n` +
+    `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una: la principal suele ser la que domina la imagen.\n` +
+    `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
+    `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +
+    `- La historia debe ser breve y solo con hechos conocidos y contrastables; si no los conoces, deja la historia vacía.\n` +
+    `- Responde en español, con cercanía, como un montañero que conoce la zona.\n\n` +
+    `Responde SOLO con un objeto JSON válido, sin texto fuera, con esta forma:\n` +
+    `{"principal": "nombre exacto o null", "visibles": ["otros nombres de la lista, de izquierda a derecha en la foto"], ` +
+    `"confianza": "seguro|probable|no concluyente", "descripcion": "qué se ve y cómo es la montaña principal, 2-4 frases", ` +
+    `"historia": "historia o curiosidades breves, o cadena vacía", ` +
+    `"explicacion": "por qué crees que es esa: silueta, posición, nieve, crestas… 1-2 frases"}`;
+}
+
+function extraerJson(texto) {
+  if (!texto) return null;
+  const limpio = texto.replace(/```(?:json)?/gi, '').trim();
+  const inicio = limpio.indexOf('{'), fin = limpio.lastIndexOf('}');
+  if (inicio < 0 || fin <= inicio) return null;
+  try { return JSON.parse(limpio.slice(inicio, fin + 1)); } catch { return null; }
+}
+
+function validar(r, candidatas) {
+  const nombres = new Map(candidatas.map(c => [c.nombre.toLowerCase(), c.nombre]));
+  const principal = r?.principal ? nombres.get(String(r.principal).toLowerCase()) ?? null : null;
+  const visibles = Array.isArray(r?.visibles)
+    ? r.visibles.map(v => nombres.get(String(v).toLowerCase())).filter(v => v && v !== principal)
+    : [];
+  let confianza = ['seguro', 'probable', 'no concluyente'].includes(r?.confianza)
+    ? r.confianza : 'probable';
+  if (!principal) confianza = 'no concluyente';
+  const texto = v => typeof v === 'string' ? v.slice(0, 2000) : '';
+  return { principal, visibles: [...new Set(visibles)].slice(0, 8), confianza,
+           descripcion: texto(r?.descripcion), historia: texto(r?.historia),
+           explicacion: texto(r?.explicacion) };
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ mensaje: 'Método no permitido.' });
+  const clave = process.env.ZAI_API_KEY;
+  if (!clave) {
+    return res.status(503).json({
+      codigo: 'SIN_CLAVE',
+      mensaje: 'Falta la variable ZAI_API_KEY en el servidor: la foto no se ha analizado, ' +
+               'pero las candidatas cartográficas sí son reales.',
+    });
+  }
+  const datos = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const { foto, posicion, candidatas } = datos;
+  if (!foto || !posicion || !Array.isArray(candidatas) || !candidatas.length) {
+    return res.status(400).json({ mensaje: 'Faltan la foto, la posición o las candidatas.' });
+  }
+  try {
+    const respuesta = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${clave}`,
+                 'Accept-Language': 'es-ES,es' },
+      body: JSON.stringify({
+        model: MODELO, temperature: 0.2, max_tokens: 1200, stream: false,
+        messages: [{ role: 'user', content: [
+          { type: 'image_url', image_url: { url: foto } },
+          { type: 'text', text: prompt(datos) },
+        ]}],
+      }),
+    });
+    if (respuesta.status === 429) {
+      return res.status(429).json({
+        codigo: 'SATURADO',
+        mensaje: 'El modelo gratuito está saturado ahora mismo. Espera un poco y reinténtalo; ' +
+                 'mientras tanto, estas son las candidatas cartográficas.',
+      });
+    }
+    if (!respuesta.ok) {
+      return res.status(502).json({ mensaje: `Z.ai respondió ${respuesta.status}. Reinténtalo en un momento.` });
+    }
+    const cuerpo = await respuesta.json();
+    const contenido = cuerpo?.choices?.[0]?.message?.content;
+    const parsed = extraerJson(typeof contenido === 'string' ? contenido : '');
+    if (!parsed) {
+      return res.status(502).json({ mensaje: 'El modelo no devolvió una respuesta interpretable. Reinténtalo.' });
+    }
+    return res.status(200).json(validar(parsed, candidatas));
+  } catch {
+    return res.status(502).json({ mensaje: 'No se ha podido contactar con Z.ai. Revisa la conexión.' });
+  }
+}

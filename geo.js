@@ -1,0 +1,65 @@
+// Lógica geográfica pura (sin DOM): se prueba en Node y se usa en el navegador.
+const R = 6371000;
+const rad = d => d * Math.PI / 180;
+const deg = r => r * 180 / Math.PI;
+
+export function distanciaM(a, b) {
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+export function rumboDeg(a, b) {
+  const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) -
+            Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+
+// Diferencia con signo: positivo = la cumbre queda a la derecha del rumbo de cámara.
+export function diferenciaAngular( rumboCamara, rumboCumbre) {
+  return ((rumboCumbre - rumboCamara + 540) % 360) - 180;
+}
+
+export function alturaAparenteDeg(distM, eleCumbre, eleObservador) {
+  if (!Number.isFinite(eleCumbre) || distM <= 0) return null;
+  const obs = Number.isFinite(eleObservador) ? eleObservador : 0;
+  // Corrección simple de curvatura terrestre (caída ~ d²/2R).
+  const caida = (distM * distM) / (2 * R);
+  return deg(Math.atan2(eleCumbre - obs - caida, distM));
+}
+
+export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {}) {
+  const max = opciones.max ?? 12;
+  const cono = opciones.conoDeg ?? 55;
+  const eleObs = posicion.altitud;
+  const vistas = new Map();
+  for (const c of cumbres) {
+    if (!c.nombre || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+    const dist = distanciaM(posicion, c);
+    if (dist < 300) continue; // estamos prácticamente encima
+    const rumbo = rumboDeg(posicion, c);
+    const dif = Number.isFinite(rumboCamara) ? diferenciaAngular(rumboCamara, rumbo) : null;
+    if (dif !== null && Math.abs(dif) > cono) continue;
+    const aparente = alturaAparenteDeg(dist, c.ele, eleObs);
+    // Puntuación: manda cuánto sobresale en el horizonte; penalizan salirse del
+    // centro del encuadre y estar muy lejos. Sin altitud, se estima por distancia.
+    let puntos = (aparente !== null ? aparente * 12 : 6)
+               - (dif !== null ? Math.abs(dif) * 0.18 : 0)
+               - (dist / 1000) * 0.06
+               + (Number.isFinite(c.ele) ? c.ele / 1500 : 0);
+    const candidata = {
+      nombre: c.nombre, lat: c.lat, lon: c.lon,
+      ele: Number.isFinite(c.ele) ? Math.round(c.ele) : null,
+      distanciaKm: Math.round(dist / 100) / 10,
+      rumbo: Math.round(rumbo),
+      diferenciaDeg: dif !== null ? Math.round(dif) : null,
+      posicionFoto: dif === null ? 'desconocida' : (dif < -12 ? 'izquierda' : dif > 12 ? 'derecha' : 'centro'),
+      alturaAparenteDeg: aparente !== null ? Math.round(aparente * 100) / 100 : null,
+      puntos: Math.round(puntos * 100) / 100,
+    };
+    const previa = vistas.get(c.nombre.toLowerCase());
+    if (!previa || candidata.puntos > previa.puntos) vistas.set(c.nombre.toLowerCase(), candidata);
+  }
+  return [...vistas.values()].sort((a, b) => b.puntos - a.puntos).slice(0, max);
+}

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14342b">
+<title>Montes en foto</title>
+<meta name="description" content="Haz una foto y descubre qué montañas tienes delante, con GPS, brújula y cartografía.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>🏔️ Montes en foto</h1>
+  <p>Apunta a las montañas y pulsa el botón.</p>
+</header>
+
+<main>
+  <section class="camara">
+    <video id="video" autoplay playsinline muted></video>
+    <img id="fotoPrevia" alt="Foto capturada" hidden>
+    <div id="sinCamara" class="sin-camara" hidden>
+      <p>La cámara no está disponible o no has dado permiso.</p>
+      <p>Puedes subir una foto ya hecha.</p>
+    </div>
+    <div class="estado" aria-live="polite">
+      <span id="estadoGps">📍 Buscando GPS…</span>
+      <span id="estadoBrujula">🧭 Brújula sin activar</span>
+    </div>
+  </section>
+
+  <button id="identificar" class="principal" type="button">Identificar montes</button>
+
+  <div class="acciones">
+    <label class="boton-secundario" for="subirFoto">Subir una foto</label>
+    <input id="subirFoto" type="file" accept="image/*" hidden>
+    <button id="activarBrujula" class="boton-secundario" type="button">Activar brújula</button>
+    <button id="otraFoto" class="boton-secundario" type="button" hidden>Otra foto</button>
+  </div>
+
+  <details class="ajuste">
+    <summary>Ajustar posición o rumbo a mano</summary>
+    <p>Útil si subes una foto hecha en otro sitio. Déjalo vacío para usar el GPS y la brújula del móvil.</p>
+    <label>Latitud <input id="latManual" inputmode="decimal" placeholder="42.466"></label>
+    <label>Longitud <input id="lonManual" inputmode="decimal" placeholder="-2.445"></label>
+    <label>Altitud (m) <input id="altManual" inputmode="numeric" placeholder="380"></label>
+    <label>Rumbo de la foto (°) <input id="rumboManual" inputmode="numeric" placeholder="239"></label>
+  </details>
+
+  <p id="aviso" class="aviso" role="status" aria-live="polite"></p>
+
+  <section id="resultado" class="resultado" hidden>
+    <h2 id="tituloResultado"></h2>
+    <p id="confianza" class="confianza"></p>
+    <div id="cuerpoResultado"></div>
+    <button id="escuchar" class="boton-secundario" type="button">🔊 Escuchar el resultado</button>
+    <h3>Cumbres candidatas consideradas</h3>
+    <ol id="candidatas"></ol>
+    <p class="fuente">Cumbres: © colaboradores de OpenStreetMap. La identificación combina foto, GPS, rumbo y cartografía; si la confianza no es alta, tómalo como orientación, no como certeza.</p>
+  </section>
+</main>
+
+<footer><p>Hecha para salir al monte. España primero.</p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

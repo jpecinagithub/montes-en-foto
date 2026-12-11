@@ -1,0 +1,249 @@
+import { puntuarCandidatas } from './geo.js';
+
+const $ = id => document.getElementById(id);
+const video = $('video'), fotoPrevia = $('fotoPrevia'), aviso = $('aviso');
+let posicion = null;      // {lat, lon, altitud, precision}
+let rumbo = null;         // grados, 0 = norte
+let rumboFiable = false;
+let fotoSubida = null;    // data URL
+let textoParaEscuchar = '';
+
+const decir = t => { aviso.textContent = t; };
+const cardinal = g => ['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'][Math.round(g / 45) % 8];
+
+/* ---------- Cámara ---------- */
+async function iniciarCamara() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false,
+    });
+    video.srcObject = stream;
+  } catch {
+    $('sinCamara').hidden = false;
+  }
+}
+
+/* ---------- GPS ---------- */
+function iniciarGps() {
+  if (!('geolocation' in navigator)) { $('estadoGps').textContent = '📍 Sin GPS en este navegador'; return; }
+  navigator.geolocation.watchPosition(
+    p => {
+      posicion = { lat: p.coords.latitude, lon: p.coords.longitude,
+                   altitud: p.coords.altitude, precision: p.coords.accuracy };
+      $('estadoGps').textContent = `📍 GPS ±${Math.round(p.coords.accuracy)} m`;
+    },
+    () => { $('estadoGps').textContent = '📍 GPS no disponible'; },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+  );
+}
+
+/* ---------- Brújula ---------- */
+function alOrientar(e) {
+  let r = null;
+  if (typeof e.webkitCompassHeading === 'number') r = e.webkitCompassHeading;       // iOS
+  else if (e.absolute && typeof e.alpha === 'number') r = (360 - e.alpha) % 360;    // Android
+  if (r === null) return;
+  // Suavizado circular para que no baile.
+  if (rumbo === null) rumbo = r;
+  else {
+    const dif = ((r - rumbo + 540) % 360) - 180;
+    rumbo = (rumbo + dif * 0.25 + 360) % 360;
+  }
+  rumboFiable = true;
+  $('estadoBrujula').textContent = `🧭 Mirando al ${cardinal(rumbo)} (${Math.round(rumbo)}°)`;
+}
+
+async function activarBrujula() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const permiso = await DeviceOrientationEvent.requestPermission();
+      if (permiso !== 'granted') { decir('Sin permiso de brújula: la identificación será menos certera.'); return; }
+    }
+    window.addEventListener('deviceorientationabsolute', alOrientar, true);
+    window.addEventListener('deviceorientation', alOrientar, true);
+    decir('Brújula activada. Si el rumbo parece raro, mueve el móvil en forma de ocho para calibrarla.');
+  } catch {
+    decir('Este navegador no deja usar la brújula.');
+  }
+}
+
+/* ---------- Foto ---------- */
+function capturarFoto() {
+  if (fotoSubida) return fotoSubida;
+  if (!video.videoWidth) return null;
+  const escala = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = Math.round(video.videoWidth * escala);
+  lienzo.height = Math.round(video.videoHeight * escala);
+  lienzo.getContext('2d').drawImage(video, 0, 0, lienzo.width, lienzo.height);
+  return lienzo.toDataURL('image/jpeg', 0.82);
+}
+
+function reducirImagen(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.width * escala);
+      lienzo.height = Math.round(img.height * escala);
+      lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      URL.revokeObjectURL(img.src);
+      resolve(lienzo.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* ---------- Candidatas (OpenStreetMap / Overpass) ---------- */
+async function buscarCandidatas(pos, rumboCamara) {
+  const radio = 60000;
+  const consulta = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});out body;`;
+  // El servidor público de Overpass a veces se satura: probamos espejos.
+  const servidores = ['https://overpass-api.de/api/interpreter',
+                      'https://overpass.kumi.systems/api/interpreter'];
+  let datos = null, ultimoError = null;
+  for (const servidor of servidores) {
+    try {
+      const respuesta = await fetch(servidor, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(consulta),
+      });
+      if (!respuesta.ok) throw new Error('Overpass respondió ' + respuesta.status);
+      datos = await respuesta.json();
+      if (!Array.isArray(datos.elements)) throw new Error('respuesta sin cumbres');
+      break;
+    } catch (e) { ultimoError = e; datos = null; }
+  }
+  if (!datos) throw new Error('OpenStreetMap está saturado ahora mismo (' + ultimoError.message + '); reinténtalo en un momento');
+  const cumbres = datos.elements.map(n => ({
+    nombre: n.tags?.name, lat: n.lat, lon: n.lon,
+    ele: n.tags?.ele ? parseFloat(String(n.tags.ele).replace(',', '.')) : null,
+  }));
+  return puntuarCandidatas(cumbres, pos, rumboCamara);
+}
+
+/* ---------- Posición efectiva (manual o sensores) ---------- */
+function posicionEfectiva() {
+  const lat = parseFloat($('latManual').value), lon = parseFloat($('lonManual').value);
+  const alt = parseFloat($('altManual').value), rum = parseFloat($('rumboManual').value);
+  const pos = Number.isFinite(lat) && Number.isFinite(lon)
+    ? { lat, lon, altitud: Number.isFinite(alt) ? alt : null, precision: null, manual: true }
+    : posicion;
+  const rumboFinal = Number.isFinite(rum) ? ((rum % 360) + 360) % 360 : (rumboFiable ? rumbo : null);
+  return { pos, rumboFinal };
+}
+
+/* ---------- Resultado ---------- */
+function pintarCandidatas(candidatas) {
+  $('candidatas').innerHTML = candidatas.map(c =>
+    `<li><strong>${c.nombre}</strong>${c.ele ? ` (${c.ele.toLocaleString('es-ES')} m)` : ''} — ` +
+    `${c.distanciaKm.toLocaleString('es-ES')} km al ${cardinal(c.rumbo)} (${c.rumbo}°)` +
+    `${c.diferenciaDeg !== null ? `, ${c.posicionFoto} en la foto` : ''}</li>`).join('')
+    || '<li>Sin cumbres con nombre en 60 km a la redonda.</li>';
+}
+
+function pintarResultado(r, candidatas) {
+  $('resultado').hidden = false;
+  pintarCandidatas(candidatas);
+  const porNombre = new Map(candidatas.map(c => [c.nombre.toLowerCase(), c]));
+  if (!r) return; // modo sin modelo: solo candidatas
+  const principal = r.principal ? porNombre.get(String(r.principal).toLowerCase()) : null;
+  $('tituloResultado').textContent = principal ? `🏔️ ${principal.nombre}` : 'No se puede asegurar qué monte es';
+  const etiquetas = { seguro: '✅ Identificación segura', probable: '🟡 Identificación probable',
+                      'no concluyente': '⚠️ No concluyente' };
+  $('confianza').textContent = etiquetas[r.confianza] || r.confianza || '';
+  let html = '';
+  if (principal) html += `<p>${principal.ele ? principal.ele.toLocaleString('es-ES') + ' m de altitud · ' : ''}` +
+    `${principal.distanciaKm.toLocaleString('es-ES')} km al ${cardinal(principal.rumbo)}.</p>`;
+  if (Array.isArray(r.visibles) && r.visibles.length)
+    html += `<p><strong>También se ven</strong> (de izquierda a derecha): ${r.visibles.join(', ')}.</p>`;
+  if (r.descripcion) html += `<p>${r.descripcion}</p>`;
+  if (r.historia) html += `<p>${r.historia}</p>`;
+  if (r.explicacion) html += `<p><em>${r.explicacion}</em></p>`;
+  $('cuerpoResultado').innerHTML = html;
+  textoParaEscuchar = [$('tituloResultado').textContent, $('confianza').textContent,
+    $('cuerpoResultado').innerText].join('. ');
+  $('resultado').scrollIntoView({ behavior: 'smooth' });
+}
+
+/* ---------- Flujo principal ---------- */
+async function identificar() {
+  const boton = $('identificar');
+  const { pos, rumboFinal } = posicionEfectiva();
+  if (!pos) { decir('Todavía no tengo tu posición. Espera al GPS o ajusta la posición a mano.'); return; }
+  const foto = capturarFoto();
+  if (!foto) { decir('No hay foto: activa la cámara o sube una imagen.'); return; }
+  fotoPrevia.src = foto; fotoPrevia.hidden = false; video.hidden = true;
+  $('otraFoto').hidden = false;
+  boton.disabled = true;
+  try {
+    decir('Buscando cumbres candidatas en OpenStreetMap…');
+    const candidatas = await buscarCandidatas(pos, rumboFinal);
+    if (!candidatas.length) {
+      decir('No he encontrado cumbres con nombre en esa dirección. Prueba girando un poco.');
+      pintarResultado(null, candidatas);
+      $('tituloResultado').textContent = 'Sin candidatas en esa dirección';
+      $('confianza').textContent = '';
+      $('cuerpoResultado').innerHTML = '';
+      return;
+    }
+    decir(`Analizando la foto con ${candidatas.length} candidatas…`);
+    const respuesta = await fetch('/api/identificar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ foto, posicion: pos, rumbo: rumboFinal,
+                             hora: new Date().toISOString(), candidatas }),
+    });
+    const datos = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) {
+      // Sin clave o modelo saturado: enseñamos igualmente la cartografía.
+      pintarResultado(null, candidatas);
+      $('tituloResultado').textContent = 'Cumbres posibles en esa dirección';
+      $('confianza').textContent = datos.mensaje || 'El modelo no ha respondido.';
+      $('cuerpoResultado').innerHTML =
+        '<p>La foto no se ha podido analizar, pero estas son las cumbres que la cartografía ' +
+        'sitúa delante de ti, ordenadas por lo que sobresalen en el horizonte.</p>';
+      textoParaEscuchar = 'Cumbres posibles: ' + candidatas.slice(0, 5).map(c => c.nombre).join(', ');
+      decir('');
+      return;
+    }
+    pintarResultado(datos, candidatas);
+    decir('');
+  } catch (e) {
+    decir('Algo ha fallado: ' + e.message + '. Revisa la conexión y reinténtalo.');
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+/* ---------- Arranque ---------- */
+$('identificar').addEventListener('click', identificar);
+$('activarBrujula').addEventListener('click', activarBrujula);
+$('subirFoto').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  fotoSubida = await reducirImagen(file);
+  fotoPrevia.src = fotoSubida; fotoPrevia.hidden = false; video.hidden = true;
+  $('otraFoto').hidden = false;
+  decir('Foto cargada. Si la hiciste en otro sitio, ajusta la posición y el rumbo a mano antes de identificar.');
+});
+$('otraFoto').addEventListener('click', () => {
+  fotoSubida = null; fotoPrevia.hidden = true; video.hidden = false;
+  $('otraFoto').hidden = true; $('resultado').hidden = true; decir('');
+});
+$('escuchar').addEventListener('click', () => {
+  if (!textoParaEscuchar) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(textoParaEscuchar);
+  u.lang = 'es-ES';
+  speechSynthesis.speak(u);
+});
+
+iniciarCamara();
+iniciarGps();
+if (typeof DeviceOrientationEvent !== 'undefined' &&
+    typeof DeviceOrientationEvent.requestPermission !== 'function') activarBrujula();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
