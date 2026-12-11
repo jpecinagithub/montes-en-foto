@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { distanciaM, rumboDeg, diferenciaAngular, puntuarCandidatas } from '../geo.js';
+import { distanciaM, rumboDeg, diferenciaAngular, posicionXEnFoto, puntuarCandidatas } from '../geo.js';
 
 // Logroño -> San Lorenzo (2.271 m): ~52 km hacia el suroeste.
 const logroño = { lat: 42.466, lon: -2.445, altitud: 380 };
@@ -38,5 +38,19 @@ const sinDominante = puntuarCandidatas([
 ], desdeGatzarrieta, 137);
 assert.ok(!sinDominante.some(c => c.dominanteCercana), 'Sin cercana centrada no hay dominante');
 console.log('OK dominante cercana:', conDominante.map(c => `${c.nombre} ${c.distanciaKm}km aparente ${c.alturaAparenteDeg}° dominante=${!!c.dominanteCercana}`).join(' | '));
+
+// Posición x de la marca de una candidata en la foto anotada (ancho 1280,
+// encuadre 75°): diferencia 0 -> centro exacto; diferencia = encuadre/2 ->
+// borde; fuera del cono -> no se dibuja (null).
+assert.equal(posicionXEnFoto(0, 1280, 75), 640);
+assert.equal(posicionXEnFoto(37.5, 1280, 75), 1280);
+assert.equal(posicionXEnFoto(-37.5, 1280, 75), 0);
+assert.equal(posicionXEnFoto(18.75, 1280, 75), 960);
+assert.equal(posicionXEnFoto(-18.75, 1280, 75), 320);
+assert.equal(posicionXEnFoto(40, 1280, 75), null);
+assert.equal(posicionXEnFoto(-50, 1280, 75), null);
+assert.equal(posicionXEnFoto(null, 1280, 75), null);
+assert.equal(posicionXEnFoto(0, 1280, null), null);
+console.log('OK posicionXEnFoto');
 
 console.log('OK geo:', candidatas.map(c => `${c.nombre} ${c.distanciaKm}km rumbo ${c.rumbo}° aparente ${c.alturaAparenteDeg}°`).join(' | '));

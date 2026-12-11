@@ -1,4 +1,4 @@
-import { puntuarCandidatas, distanciaM } from './geo.js';
+import { puntuarCandidatas, distanciaM, posicionXEnFoto } from './geo.js';
 import { leerExif } from './exif.js';
 
 const $ = id => document.getElementById(id);
@@ -97,6 +97,58 @@ function reducirImagen(file) {
     img.onerror = reject;
     img.src = URL.createObjectURL(file);
   });
+}
+
+/* ---------- Anotación de la foto para el modelo ---------- */
+// Dibuja sobre una COPIA de la foto las marcas de las candidatas en la
+// posición que les corresponde por geometría (rumbo + encuadre): línea
+// vertical discontinua hasta el cuarto superior y nombre arriba. Solo la
+// copia que se envía al servidor; la vista previa sigue siendo la original.
+// Si algo falla, se devuelve la foto sin anotar: la identificación no se
+// bloquea por un dibujo.
+async function anotarFoto(fotoDataUrl, candidatas, encuadreDeg) {
+  const img = await new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = reject;
+    im.src = fotoDataUrl;
+  });
+  const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const W = Math.round(img.width * escala), H = Math.round(img.height * escala);
+  const lienzo = document.createElement('canvas');
+  lienzo.width = W; lienzo.height = H;
+  const ctx = lienzo.getContext('2d');
+  ctx.drawImage(img, 0, 0, W, H);
+  const tamFuente = Math.max(15, Math.round(W * 0.022));
+  ctx.font = `600 ${tamFuente}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const altoFila = tamFuente + 12;
+  const marcas = candidatas
+    .filter(c => c.visibleRelieve !== false && c.diferenciaDeg !== null)
+    .map(c => ({ nombre: c.nombre.length > 24 ? c.nombre.slice(0, 23) + '…' : c.nombre,
+                 x: posicionXEnFoto(c.diferenciaDeg, W, encuadreDeg) }))
+    .filter(m => m.x !== null);
+  // Se procesan en el orden de la lista (por puntuación): las primeras, las
+  // más probables, se quedan con las etiquetas; las demás, solo con la línea.
+  const ocupados = [[], []]; // intervalos [x0, x1] de nombres por fila
+  for (const m of marcas) {
+    const anchoTxt = ctx.measureText(m.nombre).width + 16;
+    const x0 = Math.max(0, m.x - anchoTxt / 2), x1 = Math.min(W, m.x + anchoTxt / 2);
+    const fila = ocupados.findIndex(ints =>
+      !ints.some(([a, b]) => x0 < b + 6 && x1 > a - 6));
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.moveTo(m.x, 0); ctx.lineTo(m.x, H * 0.25); ctx.stroke();
+    ctx.setLineDash([]);
+    if (fila < 0) continue; // sin hueco para el nombre en ninguna fila: solo queda la línea
+    ocupados[fila].push([x0, x1]);
+    const cy = altoFila * (fila + 0.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(x0, cy - tamFuente / 2 - 5, x1 - x0, tamFuente + 10);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(m.nombre, m.x, cy);
+  }
+  return lienzo.toDataURL('image/jpeg', 0.82);
 }
 
 /* ---------- Candidatas (OpenStreetMap / Overpass) ---------- */
@@ -488,9 +540,15 @@ async function identificar() {
     }
     decir(`Analizando la foto con ${candidatas.length} candidatas…` +
       (candidatas.desdeCache ? ' (cumbres guardadas de una visita anterior: OpenStreetMap no responde)' : ''));
+    // La foto que se envía al modelo lleva las candidatas marcadas en su
+    // posición según el rumbo y el encuadre; la vista previa sigue siendo
+    // la original. Si el dibujo falla, se envía la foto sin anotar.
+    let fotoParaModelo = foto;
+    try { fotoParaModelo = await anotarFoto(foto, candidatas, campoHorizontalDeg); }
+    catch { fotoParaModelo = foto; }
     const respuesta = await fetch('/api/identificar', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ foto, horizonte, posicion: pos, rumbo: rumboFinal,
+      body: JSON.stringify({ foto: fotoParaModelo, horizonte, posicion: pos, rumbo: rumboFinal,
                              hora: new Date().toISOString(), candidatas }),
     });
     const datos = await respuesta.json().catch(() => ({}));

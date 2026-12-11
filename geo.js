@@ -21,6 +21,18 @@ export function diferenciaAngular( rumboCamara, rumboCumbre) {
   return ((rumboCumbre - rumboCamara + 540) % 360) - 180;
 }
 
+// Posición horizontal de una cumbre en la foto (px desde la izquierda):
+// la cumbre que está en el rumbo de la cámara cae en el centro; cada grado
+// de diferencia desplaza (ancho / encuadre) px. Fuera del encuadre, sin
+// rumbo o con datos inválidos, null: no se dibuja marca.
+export function posicionXEnFoto(diferenciaDeg, anchoPx, encuadreDeg) {
+  if (diferenciaDeg === null || diferenciaDeg === undefined ||
+      !Number.isFinite(anchoPx) || anchoPx <= 0 ||
+      !Number.isFinite(encuadreDeg) || encuadreDeg <= 0) return null;
+  if (Math.abs(diferenciaDeg) > encuadreDeg / 2) return null;
+  return anchoPx / 2 + (diferenciaDeg / encuadreDeg) * anchoPx;
+}
+
 export function alturaAparenteDeg(distM, eleCumbre, eleObservador) {
   if (!Number.isFinite(eleCumbre) || distM <= 0) return null;
   const obs = Number.isFinite(eleObservador) ? eleObservador : 0;

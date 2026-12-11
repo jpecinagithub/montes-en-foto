@@ -53,6 +53,7 @@ function prompt(datos) {
     `Reglas estrictas:\n` +
     `- Elige la montaña principal SOLO de esa lista, escribiendo su nombre exactamente igual. Nunca inventes un nombre fuera de la lista.\n` +
     `- La principal es la que DOMINA el centro de la foto por su silueta y tamaño aparente, no necesariamente la más alta de la lista ni la más cercana: una cumbre altísima a un lado del encuadre es secundaria, y una aguja inconfundible en el centro manda aunque otra la supere en altitud.\n` +
+    `- La foto lleva marcadas las candidatas: cada nombre está escrito en la parte superior, en la posición que le corresponde según el rumbo y el encuadre, con una línea vertical discontinua hasta el cuarto superior de la imagen. La marca del centro es la del rumbo de la cámara: la cumbre principal es la que domina el centro de la foto, y su marca es la que cae sobre la silueta que manda en el centro.\n` +
     `- Una candidata marcada como TAPADA por el relieve no puede ser ni la principal ni una visible, aunque su rumbo coincida con el centro: el terreno intermedio la oculta.\n` +
     (datos.horizonte
       ? `- La segunda imagen es el horizonte sintético: la silueta del relieve que debería verse desde ese punto y rumbo, con las cumbres visibles etiquetadas y el centro marcado con línea discontinua. Compara la silueta de la foto con ese perfil para decidir.\n`
