@@ -110,7 +110,7 @@ const SERVIDORES_OVERPASS = [
 
 function claveCache(pos) {
   const redondea = v => (Math.round(v / 0.05) * 0.05).toFixed(2);
-  return `montes-cumbres-${redondea(pos.lat)}-${redondea(pos.lon)}`;
+  return `montes-cumbres-v2-${redondea(pos.lat)}-${redondea(pos.lon)}`;
 }
 
 function leerCache(pos) {
@@ -135,7 +135,7 @@ async function consultarOverpass(pos, radio) {
   // local), se prueba en directo desde el navegador, también en paralelo.
   try {
     const lat = pos.lat.toFixed(3), lon = pos.lon.toFixed(3);
-    const respuesta = await fetch(`/api/cumbres?lat=${lat}&lon=${lon}&radio=${radio}`,
+    const respuesta = await fetch(`/api/cumbres?v=2&lat=${lat}&lon=${lon}&radio=${radio}`,
       { signal: AbortSignal.timeout(55000) });
     if (respuesta.ok) {
       const datos = await respuesta.json().catch(() => null);
