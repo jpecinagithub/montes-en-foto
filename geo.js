@@ -71,5 +71,14 @@ export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {})
   if (masAlta && !elegidas.includes(masAlta) && elegidas.length) {
     elegidas[elegidas.length - 1] = masAlta;
   }
+  // Colina de primer plano: mucho más baja que la cumbre dominante del cono
+  // y mucho más cerca. Se marca como dato para que el modelo no la elija
+  // principal solo por estar en el centro (casos Maigmó y Ubiña).
+  if (masAlta) {
+    for (const c of elegidas) {
+      c.primerPlano = c !== masAlta && c.ele !== null &&
+        masAlta.ele - c.ele >= 400 && c.distanciaKm * 2 <= masAlta.distanciaKm;
+    }
+  }
   return elegidas;
 }
