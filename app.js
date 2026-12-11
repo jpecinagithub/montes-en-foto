@@ -1,4 +1,4 @@
-import { puntuarCandidatas } from './geo.js';
+import { puntuarCandidatas, distanciaM } from './geo.js';
 import { leerExif } from './exif.js';
 
 const $ = id => document.getElementById(id);
@@ -161,6 +161,23 @@ async function consultarOverpass(pos, radio) {
   try { return await Promise.any(intentos); } catch { return null; }
 }
 
+// Respaldo sin conexión a Overpass: 9.413 montes de España de Wikidata
+// (CC0) servidos con la propia app. Menos detalle que OpenStreetMap en
+// cumbres pequeñas, pero nunca está saturado.
+let cumbresLocalesCache = null;
+async function cumbresLocales(pos) {
+  try {
+    if (!cumbresLocalesCache) {
+      const respuesta = await fetch('cumbres-es.json');
+      if (!respuesta.ok) return null;
+      cumbresLocalesCache = await respuesta.json();
+    }
+    return cumbresLocalesCache
+      .map(([nombre, lat, lon, ele]) => ({ nombre, lat, lon, ele }))
+      .filter(c => distanciaM(pos, c) <= 60000);
+  } catch { return null; }
+}
+
 async function buscarCandidatas(pos, rumboCamara) {
   let cumbres = await consultarOverpass(pos, 60000);
   if (!cumbres) cumbres = await consultarOverpass(pos, 30000);
@@ -171,7 +188,8 @@ async function buscarCandidatas(pos, rumboCamara) {
     cumbres = leerCache(pos);
     desdeCache = Boolean(cumbres);
   }
-  if (!cumbres) {
+  if (!cumbres || !cumbres.length) cumbres = await cumbresLocales(pos);
+  if (!cumbres || !cumbres.length) {
     throw new Error('OpenStreetMap está saturado ahora mismo y no tengo datos ' +
       'guardados de esta zona. Reinténtalo en un momento');
   }
