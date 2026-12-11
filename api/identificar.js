@@ -149,9 +149,35 @@ export default async function handler(req, res) {
             resultado.explicacion = (resultado.explicacion + ' ').trim() +
               ` Segunda opinión de ${SEGUNDA_OPINION.nombre}: coincide.`;
           } else if (segunda.principal) {
-            resultado.explicacion = (resultado.explicacion + ' ').trim() +
-              ` Ojo: la segunda opinión (${SEGUNDA_OPINION.nombre}) cree que es ${segunda.principal}.`;
-            if (resultado.confianza === 'seguro') resultado.confianza = 'probable';
+            // Discrepan: desempata un tercer modelo (GLM o Kervyn) y manda
+            // la mayoría de dos contra uno.
+            let tercera = null, nombreTercera = null;
+            for (const otro of disponibles) {
+              if (otro.nombre === proveedor.nombre) continue;
+              try {
+                tercera = validar(await preguntar(otro, otro.clave, datos), candidatas);
+                nombreTercera = otro.nombre;
+                if (tercera.principal) break;
+              } catch { /* saturado: se prueba el siguiente */ }
+            }
+            const igual = (a, b) => a && b && a.toLowerCase() === b.toLowerCase();
+            if (tercera && igual(tercera.principal, segunda.principal)) {
+              Object.assign(resultado, segunda, { modelo: SEGUNDA_OPINION.nombre });
+              resultado.confianza = 'probable';
+              resultado.explicacion = (resultado.explicacion + ' ').trim() +
+                ` Desempate: ${nombreTercera} coincide con la segunda opinión` +
+                ` frente a ${proveedor.nombre}, que creía otra cosa.`;
+            } else if (tercera && igual(tercera.principal, resultado.principal)) {
+              resultado.confianza = 'probable';
+              resultado.explicacion = (resultado.explicacion + ' ').trim() +
+                ` Segunda opinión (${SEGUNDA_OPINION.nombre}) discrepaba` +
+                ` (${segunda.principal}), pero el desempate de ${nombreTercera} coincide con esta.`;
+            } else {
+              resultado.confianza = 'no concluyente';
+              resultado.explicacion = (resultado.explicacion + ' ').trim() +
+                ` Ojo: la segunda opinión (${SEGUNDA_OPINION.nombre}) cree que es ${segunda.principal}` +
+                (tercera?.principal ? ` y el desempate (${nombreTercera}) dice ${tercera.principal}: sin mayoría.` : '.');
+            }
           }
           resultado.segundaOpinion = segunda.principal;
         } catch { /* sin voluntarios o cola larga: se queda la primera opinión */ }
