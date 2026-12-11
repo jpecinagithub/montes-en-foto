@@ -23,8 +23,9 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Faltan lat, lon o rumbo.' });
   }
   const pos = { lat, lon };
+  const ancho = Math.min(Math.max(parseFloat(req.query.ancho) || 104, 40), 140);
   const desplazamientos = [];
-  for (let d = -52; d <= 52; d += 4) desplazamientos.push(d);
+  for (let d = -Math.floor(ancho / 2); d <= ancho / 2; d += 4) desplazamientos.push(d);
   const distancias = [];
   for (let i = 0; i < 14; i++) distancias.push(800 * Math.pow(60000 / 800, i / 13));
   const puntos = [[lat, lon]];

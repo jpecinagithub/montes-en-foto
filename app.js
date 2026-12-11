@@ -8,6 +8,7 @@ let rumbo = null;         // grados, 0 = norte
 let rumboFiable = false;
 let fotoSubida = null;    // data URL
 let textoParaEscuchar = '';
+let campoHorizontalDeg = 75; // encuadre típico de móvil; el EXIF lo afina
 
 const decir = t => { aviso.textContent = t; };
 const cardinal = g => ['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'][Math.round(g / 45) % 8];
@@ -231,7 +232,7 @@ async function generarHorizonte(pos, rumboCamara, candidatas) {
   if (rumboCamara === null || rumboCamara === undefined) return null;
   const params = new URLSearchParams({
     lat: pos.lat.toFixed(3), lon: pos.lon.toFixed(3),
-    rumbo: Math.round(rumboCamara),
+    rumbo: Math.round(rumboCamara), ancho: Math.min(campoHorizontalDeg + 24, 124),
     ...(Number.isFinite(pos.altitud) ? { alt: Math.round(pos.altitud) } : {}),
   });
   const respuesta = await fetch('/api/horizonte?' + params,
@@ -297,7 +298,8 @@ async function buscarCandidatas(pos, rumboCamara) {
     throw new Error('OpenStreetMap está saturado ahora mismo y no tengo datos ' +
       'guardados de esta zona. Reinténtalo en un momento');
   }
-  const candidatas = puntuarCandidatas(cumbres, pos, rumboCamara);
+  const candidatas = puntuarCandidatas(cumbres, pos, rumboCamara,
+    { conoDeg: Math.round(campoHorizontalDeg / 2) + 12 }); // encuadre + margen de brújula
   try { await anotarVisibilidad(pos, candidatas); } catch { /* sin relieve: se sigue igual */ }
   candidatas.desdeCache = desdeCache;
   return candidatas;
@@ -497,8 +499,10 @@ $('subirFoto').addEventListener('change', async e => {
     $('lonManual').value = exif.lon.toFixed(6);
     if (exif.altitud !== null) $('altManual').value = Math.round(exif.altitud);
     if (exif.rumbo !== null) $('rumboManual').value = Math.round(exif.rumbo);
+    if (exif.campoHorizontalDeg) campoHorizontalDeg = exif.campoHorizontalDeg;
     decir('Foto cargada con su posición GPS' +
       (exif.rumbo !== null ? ` y rumbo ${Math.round(exif.rumbo)}°` : '') +
+      (exif.campoHorizontalDeg ? `, encuadre de ${exif.campoHorizontalDeg}°` : '') +
       ' leídos de la propia foto. Pulsa «Identificar montes».');
   } else {
     decir('Foto cargada, pero no trae posición GPS dentro. Ajusta la posición y el rumbo a mano antes de identificar, o se usarán los de este dispositivo.');

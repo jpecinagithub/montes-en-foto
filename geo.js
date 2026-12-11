@@ -54,7 +54,8 @@ export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {})
       distanciaKm: Math.round(dist / 100) / 10,
       rumbo: Math.round(rumbo),
       diferenciaDeg: dif !== null ? Math.round(dif) : null,
-      posicionFoto: dif === null ? 'desconocida' : (dif < -12 ? 'izquierda' : dif > 12 ? 'derecha' : 'centro'),
+      posicionFoto: dif === null ? 'desconocida'
+        : (dif < -cono / 3 ? 'izquierda' : dif > cono / 3 ? 'derecha' : 'centro'),
       alturaAparenteDeg: aparente !== null ? Math.round(aparente * 100) / 100 : null,
       puntos: Math.round(puntos * 100) / 100,
     };

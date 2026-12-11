@@ -60,6 +60,7 @@ function leerTiff(v, base) {
   }
 
   const ifd0 = leerIfd(u32(4));
+  const exif = leerIfd(Array.isArray(ifd0[0x8769]) ? ifd0[0x8769][0] : 0);
   const gps = leerIfd(Array.isArray(ifd0[0x8825]) ? ifd0[0x8825][0] : 0);
   if (!Object.keys(gps).length) return null;
 
@@ -73,9 +74,20 @@ function leerTiff(v, base) {
   let altitud = Array.isArray(gps[6]) ? gps[6][0] : null;
   if (altitud !== null && Array.isArray(gps[5]) && gps[5][0] === 1) altitud = -altitud;
   const rumbo = Array.isArray(gps[17]) ? gps[17][0] : null; // GPSImgDirection
+  // Encuadre: focal equivalente a 35 mm y dimensiones -> campo horizontal.
+  const focal35 = Array.isArray(exif[0xa405]) ? exif[0xa405][0] : null;
+  const anchoPx = Array.isArray(exif[0xa002]) ? exif[0xa002][0] : null;
+  const altoPx = Array.isArray(exif[0xa003]) ? exif[0xa003][0] : null;
+  let campoHorizontalDeg = null;
+  if (Number.isFinite(focal35) && focal35 >= 10 && focal35 <= 300) {
+    const sensorMm = (anchoPx && altoPx && altoPx > anchoPx) ? 24 : 36;
+    campoHorizontalDeg = Math.round(2 * Math.atan(sensorMm / (2 * focal35)) * 180 / Math.PI);
+  }
   return {
     lat, lon,
     altitud: Number.isFinite(altitud) ? altitud : null,
     rumbo: Number.isFinite(rumbo) ? ((rumbo % 360) + 360) % 360 : null,
+    focal35: Number.isFinite(focal35) ? focal35 : null,
+    campoHorizontalDeg,
   };
 }
