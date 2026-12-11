@@ -5,7 +5,7 @@
 // saturado) y Kervyn-Pro como último reserva. Solo se usan los que tengan
 // clave en el entorno. Las claves viven SOLO en variables de entorno.
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const PROVEEDORES = [
   { nombre: 'Qwen3.8-27B (Groq)', endpoint: 'https://api.groq.com/openai/v1/chat/completions',
@@ -15,6 +15,13 @@ const PROVEEDORES = [
   { nombre: 'Kervyn-Pro', endpoint: 'https://api.kervyn.ai/v1/chat/completions',
     modelo: 'Kervyn-Pro', variable: 'KERVYN_API_KEY' },
 ];
+
+// Segunda opinión: Qwen3.8-Flash-Next en AI Horde (voluntarios, gratuito).
+// Acertó el Maigmó donde Groq fluctúa (11-dic-2026), pero tarda ~1 min en
+// cola: solo se consulta si el primer modelo no dice «seguro».
+const SEGUNDA_OPINION = { nombre: 'Qwen3.8-Flash-Next (AI Horde)',
+  endpoint: 'https://oai.aihorde.net/v1/chat/completions',
+  modelo: 'Qwen/Qwen3.8-Flash-Next', variable: 'AIHORDE_API_KEY' };
 
 function prompt(datos) {
   const { posicion, rumbo, hora, candidatas } = datos;
@@ -131,7 +138,25 @@ export default async function handler(req, res) {
   for (const proveedor of disponibles) {
     try {
       const parsed = await preguntar(proveedor, proveedor.clave, datos);
-      return res.status(200).json({ ...validar(parsed, candidatas), modelo: proveedor.nombre });
+      const resultado = { ...validar(parsed, candidatas), modelo: proveedor.nombre };
+      const claveHorde = process.env[SEGUNDA_OPINION.variable];
+      if (resultado.confianza !== 'seguro' && claveHorde) {
+        try {
+          const segunda = validar(await preguntar(SEGUNDA_OPINION, claveHorde, datos), candidatas);
+          if (segunda.principal && resultado.principal &&
+              segunda.principal.toLowerCase() === resultado.principal.toLowerCase()) {
+            resultado.confianza = 'seguro';
+            resultado.explicacion = (resultado.explicacion + ' ').trim() +
+              ` Segunda opinión de ${SEGUNDA_OPINION.nombre}: coincide.`;
+          } else if (segunda.principal) {
+            resultado.explicacion = (resultado.explicacion + ' ').trim() +
+              ` Ojo: la segunda opinión (${SEGUNDA_OPINION.nombre}) cree que es ${segunda.principal}.`;
+            if (resultado.confianza === 'seguro') resultado.confianza = 'probable';
+          }
+          resultado.segundaOpinion = segunda.principal;
+        } catch { /* sin voluntarios o cola larga: se queda la primera opinión */ }
+      }
+      return res.status(200).json(resultado);
     } catch (e) {
       ultimoError = e; // saturado o caído: se prueba el siguiente proveedor
     }
