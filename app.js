@@ -82,11 +82,15 @@ function capturarFoto() {
   return lienzo.toDataURL('image/jpeg', 0.82);
 }
 
+// La foto se reduce a 960 px como máximo antes de enviarla al modelo:
+// a 1280 px cada identificación costaba ~6.000 tokens en Groq y el nivel
+// gratuito (200.000/día) solo daba para unas 30 fotos/día (verificado el
+// 11-dic-2026: 198.356 gastados). A 960 px la silueta se sigue viendo igual.
 function reducirImagen(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const escala = Math.min(1, 960 / Math.max(img.width, img.height));
       const lienzo = document.createElement('canvas');
       lienzo.width = Math.round(img.width * escala);
       lienzo.height = Math.round(img.height * escala);
@@ -113,7 +117,7 @@ async function anotarFoto(fotoDataUrl, candidatas, encuadreDeg) {
     im.onerror = reject;
     im.src = fotoDataUrl;
   });
-  const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const escala = Math.min(1, 960 / Math.max(img.width, img.height));
   const W = Math.round(img.width * escala), H = Math.round(img.height * escala);
   const lienzo = document.createElement('canvas');
   lienzo.width = W; lienzo.height = H;
@@ -366,7 +370,13 @@ async function generarHorizonte(pos, rumboCamara, candidatas) {
     ctx.fillText(etiqueta, lx, ly);
   }
   $('figuraHorizonte').hidden = false;
-  return canvas.toDataURL('image/jpeg', 0.82);
+  // Al modelo se le manda una copia pequeña (700×240): el horizonte es un
+  // dibujo simple y a 1000×340 costaba ~900 tokens; la figura que se ve en
+  // pantalla sigue a resolución completa.
+  const copia = document.createElement('canvas');
+  copia.width = 700; copia.height = 240;
+  copia.getContext('2d').drawImage(canvas, 0, 0, 700, 240);
+  return copia.toDataURL('image/jpeg', 0.82);
 }
 
 async function buscarCandidatas(pos, rumboCamara) {

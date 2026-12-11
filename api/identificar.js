@@ -105,7 +105,7 @@ async function preguntar(proveedor, clave, datos) {
                // Sin User-Agent de SDK, Cloudflare bloquea api.groq.com (1010).
                'User-Agent': 'Groq/Python 1.0.0' },
     body: JSON.stringify({
-      model: proveedor.modelo, temperature: 0.2, max_tokens: 1200, stream: false,
+      model: proveedor.modelo, temperature: 0.2, max_tokens: 800, stream: false,
       messages: [{ role: 'user', content: [
         { type: 'image_url', image_url: { url: datos.foto } },
         ...(datos.horizonte
