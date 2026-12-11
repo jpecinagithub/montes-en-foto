@@ -35,7 +35,10 @@ function prompt(datos) {
       ? `, sobresale ${c.alturaAparenteDeg}° sobre el horizonte` : '') +
     (c.visibleRelieve === false
       ? ', TAPADA por el terreno intermedio según el modelo de relieve: no puede verse en la foto'
-      : c.visibleRelieve === true ? ', visible según el modelo de relieve' : '')
+      : c.visibleRelieve === true ? ', visible según el modelo de relieve' : '') +
+    (c.primerPlano
+      ? ', COLINA DE PRIMER PLANO: mucho más baja y cercana que la cumbre dominante del cono; no la elijas principal si detrás domina un macizo mayor'
+      : '')
   ).join('\n');
   return `Eres un experto en montañas de España. Te doy una foto hecha desde ` +
     `${posicion.lat.toFixed(5)}, ${posicion.lon.toFixed(5)}` +
