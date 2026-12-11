@@ -130,25 +130,35 @@ function guardarCache(pos, cumbres) {
 }
 
 async function consultarOverpass(pos, radio) {
-  const consulta = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});out body;`;
-  for (const servidor of SERVIDORES_OVERPASS) {
-    try {
-      const respuesta = await fetch(servidor, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'data=' + encodeURIComponent(consulta),
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!respuesta.ok) continue;
+  // Primero el intermediario propio (/api/cumbres): lanza los espejos en
+  // paralelo desde el servidor y cachea por zona. Si no existe (desarrollo
+  // local), se prueba en directo desde el navegador, también en paralelo.
+  try {
+    const lat = pos.lat.toFixed(3), lon = pos.lon.toFixed(3);
+    const respuesta = await fetch(`/api/cumbres?lat=${lat}&lon=${lon}&radio=${radio}`,
+      { signal: AbortSignal.timeout(55000) });
+    if (respuesta.ok) {
       const datos = await respuesta.json().catch(() => null);
-      if (!datos || !Array.isArray(datos.elements)) continue;
-      return datos.elements.map(n => ({
-        nombre: n.tags?.name, lat: n.lat, lon: n.lon,
-        ele: n.tags?.ele ? parseFloat(String(n.tags.ele).replace(',', '.')) : null,
-      })).filter(c => c.nombre);
-    } catch { /* saturado o sin respuesta: siguiente espejo */ }
-  }
-  return null;
+      if (datos && Array.isArray(datos.cumbres)) return datos.cumbres;
+    }
+  } catch { /* sin intermediario: directo */ }
+  const consulta = `[out:json][timeout:40];node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});out body;`;
+  const intentos = SERVIDORES_OVERPASS.map(async servidor => {
+    const respuesta = await fetch(servidor, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(consulta),
+      signal: AbortSignal.timeout(40000),
+    });
+    if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+    const datos = await respuesta.json();
+    if (!datos || !Array.isArray(datos.elements)) throw new Error('Sin elements');
+    return datos.elements.map(n => ({
+      nombre: n.tags?.name, lat: n.lat, lon: n.lon,
+      ele: n.tags?.ele ? parseFloat(String(n.tags.ele).replace(',', '.')) : null,
+    })).filter(c => c.nombre);
+  });
+  try { return await Promise.any(intentos); } catch { return null; }
 }
 
 async function buscarCandidatas(pos, rumboCamara) {
