@@ -44,6 +44,7 @@ function prompt(datos) {
     (datos.horizonte
       ? `- La segunda imagen es el horizonte sintético: la silueta del relieve que debería verse desde ese punto y rumbo, con las cumbres visibles etiquetadas y el centro marcado con línea discontinua. Compara la silueta de la foto con ese perfil para decidir.\n`
       : '') +
+    `- Una colina baja en primer plano no es la principal si detrás domina un macizo mucho mayor: la principal es el monte que manda en la foto, no el accidente más cercano al centro geométrico.\n` +
     `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una.\n` +
     `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
     `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +

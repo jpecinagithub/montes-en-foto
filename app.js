@@ -187,6 +187,7 @@ async function cumbresLocales(pos) {
 async function anotarVisibilidad(pos, candidatas) {
   const MUESTRAS = 16;
   const puntos = [];
+  let etiquetaN = 0;
   for (const c of candidatas) {
     for (let i = 0; i <= MUESTRAS; i++) {
       puntos.push([pos.lat + (c.lat - pos.lat) * i / MUESTRAS,
@@ -253,6 +254,7 @@ async function generarHorizonte(pos, rumboCamara, candidatas) {
   ctx.beginPath(); ctx.moveTo(x(0), 0); ctx.lineTo(x(0), H); ctx.stroke();
   ctx.setLineDash([]);
   ctx.font = '600 19px system-ui, sans-serif'; ctx.textAlign = 'center';
+  let etiquetaN = 0;
   for (const c of candidatas) {
     if (c.visibleRelieve === false || c.diferenciaDeg === null ||
         Math.abs(c.diferenciaDeg) > 52 || c.alturaAparenteDeg === null) continue;
@@ -261,7 +263,7 @@ async function generarHorizonte(pos, rumboCamara, candidatas) {
     ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#10231c';
     const etiqueta = c.nombre.length > 24 ? c.nombre.slice(0, 23) + '…' : c.nombre;
-    ctx.fillText(etiqueta, Math.min(Math.max(cx, 90), W - 90), Math.max(cy - 14, 22));
+    ctx.fillText(etiqueta, Math.min(Math.max(cx, 90), W - 90), Math.max(cy - 14 - (etiquetaN++ % 3) * 24, 22));
   }
   $('figuraHorizonte').hidden = false;
   return canvas.toDataURL('image/jpeg', 0.82);
