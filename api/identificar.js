@@ -2,8 +2,10 @@
 // pregunta a los modelos con visión en orden: Qwen3.8-27B en Groq (nivel
 // gratuito, rápido; verificado el 11-dic-2026 que acierta el Naranjo de
 // Bulnes donde Kervyn falló), GLM-4.6V-Flash (Z.ai, gratuito pero a menudo
-// saturado) y Kervyn-Pro como último reserva. Solo se usan los que tengan
-// clave en el entorno. Las claves viven SOLO en variables de entorno.
+// saturado) y GPT-4o mini por Vercel AI Gateway como último reserva
+// (5 $ de crédito recurrente al mes en el plan gratuito; sustituye a
+// Kervyn-Pro, cuya alpha cierra el 14-dic-2026). Solo se usan los que
+// tengan clave en el entorno. Las claves viven SOLO en variables de entorno.
 
 export const maxDuration = 120;
 
@@ -12,8 +14,8 @@ const PROVEEDORES = [
     modelo: 'qwen/qwen3.8-27b', variable: 'GROQ_API_KEY' },
   { nombre: 'GLM-4.6V-Flash', endpoint: 'https://api.z.ai/api/paas/v4/chat/completions',
     modelo: 'glm-4.6v-flash', variable: 'ZAI_API_KEY' },
-  { nombre: 'Kervyn-Pro', endpoint: 'https://api.kervyn.ai/v1/chat/completions',
-    modelo: 'Kervyn-Pro', variable: 'KERVYN_API_KEY' },
+  { nombre: 'GPT-4o mini (Vercel AI Gateway)', endpoint: 'https://ai-gateway.vercel.sh/v1/chat/completions',
+    modelo: 'openai/gpt-4o-mini', variable: 'AI_GATEWAY_API_KEY' },
 ];
 
 // Segunda opinión: Qwen3.8-Flash-Next en AI Horde (voluntarios, gratuito).
@@ -133,7 +135,7 @@ export default async function handler(req, res) {
   if (!disponibles.length) {
     return res.status(503).json({
       codigo: 'SIN_CLAVE',
-      mensaje: 'Falta la variable ZAI_API_KEY en el servidor: la foto no se ha analizado, ' +
+      mensaje: 'Falta la clave de un modelo en el servidor: la foto no se ha analizado, ' +
                'pero las candidatas cartográficas sí son reales.',
     });
   }
@@ -157,7 +159,7 @@ export default async function handler(req, res) {
             resultado.explicacion = (resultado.explicacion + ' ').trim() +
               ` Segunda opinión de ${SEGUNDA_OPINION.nombre}: coincide.`;
           } else if (segunda.principal) {
-            // Discrepan: desempata un tercer modelo (GLM o Kervyn) y manda
+            // Discrepan: desempata un tercer modelo (GLM o el gateway) y manda
             // la mayoría de dos contra uno.
             let tercera = null, nombreTercera = null;
             for (const otro of disponibles) {
