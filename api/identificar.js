@@ -1,11 +1,15 @@
 // Función serverless (Vercel): recibe foto + GPS + rumbo + candidatas y
-// pregunta a GLM-4.6V-Flash (Z.ai). Si está saturado (429) y existe
-// KERVYN_API_KEY, reintenta con Kervyn-Pro, que también acepta fotos.
-// Las claves viven SOLO en variables de entorno del servidor.
+// pregunta a los modelos con visión en orden: Qwen3.8-27B en Groq (nivel
+// gratuito, rápido; verificado el 11-dic-2026 que acierta el Naranjo de
+// Bulnes donde Kervyn falló), GLM-4.6V-Flash (Z.ai, gratuito pero a menudo
+// saturado) y Kervyn-Pro como último reserva. Solo se usan los que tengan
+// clave en el entorno. Las claves viven SOLO en variables de entorno.
 
 export const maxDuration = 60;
 
 const PROVEEDORES = [
+  { nombre: 'Qwen3.8-27B (Groq)', endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    modelo: 'qwen/qwen3.8-27b', variable: 'GROQ_API_KEY' },
   { nombre: 'GLM-4.6V-Flash', endpoint: 'https://api.z.ai/api/paas/v4/chat/completions',
     modelo: 'glm-4.6v-flash', variable: 'ZAI_API_KEY' },
   { nombre: 'Kervyn-Pro', endpoint: 'https://api.kervyn.ai/v1/chat/completions',
@@ -32,7 +36,8 @@ function prompt(datos) {
     `ordenadas por lo que sobresalen en el horizonte:\n${lista}\n\n` +
     `Reglas estrictas:\n` +
     `- Elige la montaña principal SOLO de esa lista, escribiendo su nombre exactamente igual. Nunca inventes un nombre fuera de la lista.\n` +
-    `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una: la principal suele ser la que domina la imagen.\n` +
+    `- La principal es la que DOMINA el centro de la foto por su silueta y tamaño aparente, no necesariamente la más alta de la lista ni la más cercana: una cumbre altísima a un lado del encuadre es secundaria, y una aguja inconfundible en el centro manda aunque otra la supere en altitud.\n` +
+    `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una.\n` +
     `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
     `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +
     `- La historia debe ser breve y solo con hechos conocidos y contrastables; si no los conoces, deja la historia vacía.\n` +
@@ -71,7 +76,9 @@ async function preguntar(proveedor, clave, datos) {
   const respuesta = await fetch(proveedor.endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${clave}`,
-               'Accept-Language': 'es-ES,es' },
+               'Accept-Language': 'es-ES,es',
+               // Sin User-Agent de SDK, Cloudflare bloquea api.groq.com (1010).
+               'User-Agent': 'Groq/Python 1.0.0' },
     body: JSON.stringify({
       model: proveedor.modelo, temperature: 0.2, max_tokens: 1200, stream: false,
       messages: [{ role: 'user', content: [
