@@ -21,4 +21,22 @@ const candidatas = puntuarCandidatas([
 assert.equal(candidatas[0].nombre, 'San Lorenzo');
 assert.ok(!candidatas.some(c => c.nombre === 'A la espalda'));
 assert.equal(candidatas[0].posicionFoto, 'centro');
+// Cumbre dominante cercana (pack 4): el Gorbea a 2,4 km, centrado y con
+// 5,8° aparentes, debe marcarse aunque haya una cumbre más alta lejos
+// (Iermanda a 46 km, 1° aparente) en el mismo rumbo.
+const desdeGatzarrieta = { lat: 43.05085, lon: -2.79043, altitud: 1232 };
+const gorbea = { nombre: 'Gorbea', lat: 43.035, lon: -2.77, ele: 1482 };
+const iermanda = { nombre: 'Iermanda', lat: 42.68, lon: -2.55, ele: 1100 };
+const conDominante = puntuarCandidatas([gorbea, iermanda], desdeGatzarrieta, 137);
+const g = conDominante.find(c => c.nombre === 'Gorbea');
+assert.ok(g?.dominanteCercana, 'Gorbea debería ser dominante cercana');
+assert.ok(!conDominante.find(c => c.nombre === 'Iermanda')?.dominanteCercana,
+  'Iermanda (46 km) no debe ser dominante cercana');
+// Sin cumbre cercana centrada que sobresalga, no se marca ninguna.
+const sinDominante = puntuarCandidatas([
+  { nombre: 'Lejana', lat: 42.68, lon: -2.55, ele: 1100 },
+], desdeGatzarrieta, 137);
+assert.ok(!sinDominante.some(c => c.dominanteCercana), 'Sin cercana centrada no hay dominante');
+console.log('OK dominante cercana:', conDominante.map(c => `${c.nombre} ${c.distanciaKm}km aparente ${c.alturaAparenteDeg}° dominante=${!!c.dominanteCercana}`).join(' | '));
+
 console.log('OK geo:', candidatas.map(c => `${c.nombre} ${c.distanciaKm}km rumbo ${c.rumbo}° aparente ${c.alturaAparenteDeg}°`).join(' | '));

@@ -1,8 +1,11 @@
-// Horizonte sintético: muestrea el relieve (Copernicus DEM vía Open-Meteo)
+// Horizonte sintético: muestrea el relieve (MDT fino del IGN en España,
+// Copernicus vía Open-Meteo fuera de ella; ver api/_mdt.js)
 // en abanico desde la posición y rumbo dados y devuelve el ángulo máximo
 // del terreno por cada desplazamiento. Va por servidor con caché CDN de
 // un día por zona: desde el navegador, Open-Meteo devuelve 429 por exceso
 // de peticiones (verificado el 11-dic-2026).
+
+import { obtenerElevaciones } from './_mdt.js';
 
 export const maxDuration = 60;
 
@@ -32,16 +35,7 @@ export default async function handler(req, res) {
   for (const d of desplazamientos)
     for (const metros of distancias) puntos.push(destino(pos, rumbo + d, metros));
   try {
-    const elevaciones = [];
-    for (let i = 0; i < puntos.length; i += 100) {
-      const lote = puntos.slice(i, i + 100);
-      const url = 'https://api.open-meteo.com/v1/elevation?latitude=' +
-        lote.map(p => p[0].toFixed(5)).join(',') + '&longitude=' +
-        lote.map(p => p[1].toFixed(5)).join(',');
-      const respuesta = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      if (!respuesta.ok) throw new Error('Open-Meteo ' + respuesta.status);
-      elevaciones.push(...(await respuesta.json()).elevation);
-    }
+    const { elevaciones } = await obtenerElevaciones(puntos);
     const altObs = (Number.isFinite(alt) ? alt : elevaciones[0]) + 2;
     const angulos = desplazamientos.map((_, i) => {
       let maximo = -2;

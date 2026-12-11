@@ -38,6 +38,9 @@ function prompt(datos) {
       : c.visibleRelieve === true ? ', visible según el modelo de relieve' : '') +
     (c.primerPlano
       ? ', COLINA DE PRIMER PLANO: mucho más baja y cercana que la cumbre dominante del cono; no la elijas principal si detrás domina un macizo mayor'
+      : '') +
+    (c.dominanteCercana
+      ? ', CUMBRE DOMINANTE CERCANA: la que más sobresale cerca del centro; si la foto muestra un macizo grande en el centro, es ella salvo que esté tapada por el relieve'
       : '')
   ).join('\n');
   return `Eres un experto en montañas de España. Te doy una foto hecha desde ` +
@@ -55,6 +58,7 @@ function prompt(datos) {
       ? `- La segunda imagen es el horizonte sintético: la silueta del relieve que debería verse desde ese punto y rumbo, con las cumbres visibles etiquetadas y el centro marcado con línea discontinua. Compara la silueta de la foto con ese perfil para decidir.\n`
       : '') +
     `- Una colina baja en primer plano no es la principal si detrás domina un macizo mucho mayor: la principal es el monte que manda en la foto, no el accidente más cercano al centro geométrico.\n` +
+    `- Una cumbre lejana a más de 20 km no puede ser la principal si hay una CUMBRE DOMINANTE CERCANA visible en el centro: el macizo grande del centro manda sobre la cumbre lejana en el mismo rumbo.\n` +
     `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una.\n` +
     `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
     `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +

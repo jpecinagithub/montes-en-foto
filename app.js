@@ -179,32 +179,62 @@ async function cumbresLocales(pos) {
   } catch { return null; }
 }
 
-// Visibilidad según el relieve (Copernicus DEM vía Open-Meteo, gratuito):
+// Visibilidad según el relieve (MDT fino del IGN, 5 m, vía /api/elevacion;
+// fuera de España o si el IGN falla, Copernicus vía Open-Meteo):
 // para cada candidata se muestrea el perfil del terreno entre la cámara y
 // la cumbre y se compara el ángulo de la cumbre con el mayor ángulo del
 // terreno intermedio. Si el terreno intermedio sobresale más, la cumbre
 // queda tapada y no puede ser la de la foto. Verificado con el pack 3:
 // el Midi d'Ossau se ve y el Pico Palas queda tapado tras su macizo.
+//
+// Dos lecciones del pack 4 (11-dic-2026):
+// - Con 16 muestras y excluyendo el primer kilómetro, una cumbre a 1,7 km
+//   (Aspe) quedaba casi sin muestras intermedias: ahora 32 muestras y
+//   solo se excluyen los primeros y últimos 300 m del perfil.
+// - En laderas empinadas la línea de visión roza la propia ladera y el
+//   DEM se equivoca por decenas de metros (el Aspe de la foto 05 sale
+//   tapado con margen -2,7° aunque la foto muestra la cumbre): una
+//   candidata cercana y que sobresale muchísimo (≤5 km, ≥10° aparentes)
+//   con margen negativo pequeño (> -3°) se da por visible. El error
+//   de altitud del GPS del móvil ya es de decenas de metros, así que
+//   un margen de -3° en ese caso no es prueba de que esté tapada.
 async function anotarVisibilidad(pos, candidatas) {
-  const MUESTRAS = 16;
+  const MUESTRAS = 32;
+  const MARGEN_MINIMO = -0.3;   // margen por el DEM en el caso general
+  const MARGEN_LADERA = -3;     // tolerancia en laderas empinadas cercanas
   const puntos = [];
-  let etiquetaN = 0;
   for (const c of candidatas) {
     for (let i = 0; i <= MUESTRAS; i++) {
       puntos.push([pos.lat + (c.lat - pos.lat) * i / MUESTRAS,
                    pos.lon + (c.lon - pos.lon) * i / MUESTRAS]);
     }
   }
-  const elevaciones = [];
-  for (let i = 0; i < puntos.length; i += 100) {
-    const lote = puntos.slice(i, i + 100);
-    const url = 'https://api.open-meteo.com/v1/elevation?latitude=' +
-      lote.map(p => p[0].toFixed(5)).join(',') + '&longitude=' +
-      lote.map(p => p[1].toFixed(5)).join(',');
-    const respuesta = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!respuesta.ok) throw new Error('Open-Meteo ' + respuesta.status);
+  let elevaciones = null;
+  try {
+    const respuesta = await fetch('/api/elevacion', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ puntos }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!respuesta.ok) throw new Error('servidor ' + respuesta.status);
     const datos = await respuesta.json();
-    elevaciones.push(...datos.elevation);
+    if (!Array.isArray(datos.elevaciones) || datos.elevaciones.length !== puntos.length) {
+      throw new Error('Respuesta de elevación incompleta');
+    }
+    elevaciones = datos.elevaciones;
+  } catch {
+    // Respaldo directo a Open-Meteo (p. ej. desarrollo local sin serverless).
+    elevaciones = [];
+    for (let i = 0; i < puntos.length; i += 100) {
+      const lote = puntos.slice(i, i + 100);
+      const url = 'https://api.open-meteo.com/v1/elevation?latitude=' +
+        lote.map(p => p[0].toFixed(5)).join(',') + '&longitude=' +
+        lote.map(p => p[1].toFixed(5)).join(',');
+      const respuesta = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (!respuesta.ok) throw new Error('Open-Meteo ' + respuesta.status);
+      const datos = await respuesta.json();
+      elevaciones.push(...datos.elevation);
+    }
   }
   candidatas.forEach((c, idx) => {
     if (!c.ele) return;
@@ -216,11 +246,15 @@ async function anotarVisibilidad(pos, candidatas) {
     let maxIntermedio = -90;
     for (let i = 1; i < MUESTRAS; i++) {
       const d = total * i / MUESTRAS;
-      if (d < 1000) continue; // la ladera inmediata no tapa el horizonte
+      if (d < 300 || total - d < 300) continue; // extremos del perfil: la propia ladera y la cumbre
       maxIntermedio = Math.max(maxIntermedio, angulo(perfil[i], d));
     }
     c.margenRelieveDeg = Math.round((angCumbre - maxIntermedio) * 100) / 100;
-    c.visibleRelieve = c.margenRelieveDeg > -0.3; // margen por el DEM grueso
+    const cercanaYTorre = c.distanciaKm <= 5 && c.alturaAparenteDeg !== null &&
+      c.alturaAparenteDeg >= 10;
+    c.relieveDudoso = cercanaYTorre && c.margenRelieveDeg <= MARGEN_MINIMO &&
+      c.margenRelieveDeg > MARGEN_LADERA;
+    c.visibleRelieve = c.margenRelieveDeg > MARGEN_MINIMO || c.relieveDudoso;
   });
 }
 

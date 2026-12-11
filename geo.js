@@ -80,5 +80,20 @@ export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {})
         masAlta.ele - c.ele >= 400 && c.distanciaKm * 2 <= masAlta.distanciaKm;
     }
   }
+  // Cumbre dominante cercana: cerca (≤10 km), cerca del centro del
+  // encuadre (|diferencia| ≤10°) y la que más sobresale del cono, o al
+  // menos 5° sobre el horizonte. Es la que manda en la foto cuando un
+  // macizo grande domina el centro: el modelo no debe irse a una cumbre
+  // lejana en el mismo rumbo (casos Gorbea del pack 4: Iermanda a 46 km
+  // y Dulau a 8,8 km en vez del Gorbea a 2,4 y 9 km). Como mucho una.
+  const maxAparente = Math.max(0, ...elegidas
+    .map(c => c.alturaAparenteDeg).filter(v => v !== null));
+  const dominantes = elegidas
+    .filter(c => c.distanciaKm <= 10 && c.diferenciaDeg !== null &&
+      Math.abs(c.diferenciaDeg) <= 10 && c.alturaAparenteDeg !== null &&
+      (c.alturaAparenteDeg >= maxAparente || c.alturaAparenteDeg >= 5))
+    .sort((a, b) => b.alturaAparenteDeg - a.alturaAparenteDeg ||
+      a.distanciaKm - b.distanciaKm);
+  if (dominantes.length) dominantes[0].dominanteCercana = true;
   return elegidas;
 }
