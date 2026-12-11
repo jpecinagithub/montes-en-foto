@@ -44,7 +44,7 @@ function prompt(datos) {
     `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una.\n` +
     `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
     `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +
-    `- La historia debe ser breve y solo con hechos conocidos y contrastables; si no los conoces, deja la historia vacía.\n` +
+    `- Deja la historia SIEMPRE vacía: la app la trae de Wikipedia, no la escribas tú.\n` +
     `- Responde en español, con cercanía, como un montañero que conoce la zona.\n\n` +
     `Responde SOLO con un objeto JSON válido, sin texto fuera, con esta forma:\n` +
     `{"principal": "nombre exacto o null", "visibles": ["otros nombres de la lista, de izquierda a derecha en la foto"], ` +

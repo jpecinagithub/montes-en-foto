@@ -264,6 +264,46 @@ function pintarCandidatas(candidatas) {
     || '<li>Sin cumbres con nombre en 60 km a la redonda.</li>';
 }
 
+// Historia contrastada: resumen real de Wikipedia en español, buscando
+// artículos con coordenadas cerca de la cumbre identificada y exigiendo
+// parecido de título. Si no hay artículo fiable, no se inventa nada.
+async function buscarHistoria(principal) {
+  const normalizar = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/^(pico|pic|puig|pena|monte|mont|cerro|alto|punta|tuc|tuca|cap|muntanya) (de |del |d'|des |de la |de les )?/, '')
+    .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(p => p.length > 2);
+  const palabras = new Set(normalizar(principal.nombre));
+  const puntuar = titulo => {
+    const suyas = normalizar(titulo);
+    if (!suyas.length || !palabras.size) return 0;
+    return suyas.filter(p => palabras.has(p)).length / Math.max(suyas.length, palabras.size);
+  };
+  const pedir = async params => {
+    const url = 'https://es.wikipedia.org/w/api.php?origin=*&format=json&action=query&' +
+      new URLSearchParams(params);
+    const respuesta = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!respuesta.ok) throw new Error('Wikipedia ' + respuesta.status);
+    return respuesta.json();
+  };
+  const base = { prop: 'extracts|coordinates|info', exintro: '1', explaintext: '1',
+                 exchars: '900', inprop: 'url' };
+  let datos = await pedir({ ...base, generator: 'geosearch',
+    ggscoord: `${principal.lat}|${principal.lon}`, ggsradius: '10000', ggslimit: '20' });
+  let paginas = Object.values(datos.query?.pages || {});
+  let mejor = paginas.map(p => ({ p, puntos: puntuar(p.title) }))
+    .sort((a, b) => b.puntos - a.puntos)[0];
+  if (!mejor || mejor.puntos < 0.5) {
+    datos = await pedir({ ...base, generator: 'search', gsrsearch: principal.nombre, gsrlimit: '5' });
+    paginas = Object.values(datos.query?.pages || {});
+    mejor = paginas.map(p => {
+      const coord = p.coordinates?.[0];
+      const cerca = coord && distanciaM(principal, coord) <= 20000;
+      return { p, puntos: cerca ? puntuar(p.title) : 0 };
+    }).sort((a, b) => b.puntos - a.puntos)[0];
+  }
+  if (!mejor || mejor.puntos < 0.5 || !mejor.p.extract) return null;
+  return { titulo: mejor.p.title, extracto: mejor.p.extract.trim(), url: mejor.p.fullurl };
+}
+
 function pintarResultado(r, candidatas) {
   $('resultado').hidden = false;
   pintarCandidatas(candidatas);
@@ -281,12 +321,37 @@ function pintarResultado(r, candidatas) {
   if (Array.isArray(r.visibles) && r.visibles.length)
     html += `<p><strong>También se ven</strong> (de izquierda a derecha): ${r.visibles.join(', ')}.</p>`;
   if (r.descripcion) html += `<p>${r.descripcion}</p>`;
-  if (r.historia) html += `<p>${r.historia}</p>`;
+  if (principal) html += '<p id="historiaWiki"><em>Buscando su historia en Wikipedia…</em></p>';
   if (r.explicacion) html += `<p><em>${r.explicacion}</em></p>`;
   $('cuerpoResultado').innerHTML = html;
-  textoParaEscuchar = [$('tituloResultado').textContent, $('confianza').textContent,
-    $('cuerpoResultado').innerText].join('. ');
+  const actualizarTexto = () => {
+    textoParaEscuchar = [$('tituloResultado').textContent, $('confianza').textContent,
+      $('cuerpoResultado').innerText].join('. ');
+  };
+  actualizarTexto();
   $('resultado').scrollIntoView({ behavior: 'smooth' });
+  if (principal) {
+    buscarHistoria(principal).then(historia => {
+      const hueco = $('historiaWiki');
+      if (!hueco) return;
+      if (historia) {
+        hueco.innerHTML = '';
+        const texto = document.createElement('span');
+        texto.textContent = historia.extracto + ' ';
+        const enlace = document.createElement('a');
+        enlace.href = historia.url; enlace.target = '_blank'; enlace.rel = 'noopener';
+        enlace.textContent = `(${historia.titulo}, Wikipedia)`;
+        hueco.append(texto, enlace);
+      } else {
+        hueco.innerHTML = '<em>Sin artículo fiable en Wikipedia para esta cumbre: no invento su historia.</em>';
+      }
+      actualizarTexto();
+    }).catch(() => {
+      const hueco = $('historiaWiki');
+      if (hueco) hueco.innerHTML = '<em>No he podido consultar Wikipedia ahora mismo.</em>';
+      actualizarTexto();
+    });
+  }
 }
 
 /* ---------- Flujo principal ---------- */
