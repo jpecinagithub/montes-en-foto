@@ -451,7 +451,16 @@ async function identificar() {
     }
     decir('Dibujando el horizonte según el relieve…');
     let horizonte = null;
-    try { horizonte = await generarHorizonte(pos, rumboFinal, candidatas); } catch { horizonte = null; }
+    try { horizonte = await generarHorizonte(pos, rumboFinal, candidatas); }
+    catch (e) {
+      horizonte = null;
+      const figura = $('figuraHorizonte');
+      if (figura) {
+        figura.hidden = false;
+        figura.querySelector('figcaption').textContent =
+          'No se pudo dibujar el horizonte sintético: ' + e.message;
+      }
+    }
     decir(`Analizando la foto con ${candidatas.length} candidatas…` +
       (candidatas.desdeCache ? ' (cumbres guardadas de una visita anterior: OpenStreetMap no responde)' : ''));
     const respuesta = await fetch('/api/identificar', {
