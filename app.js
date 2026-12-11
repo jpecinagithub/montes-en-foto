@@ -178,6 +178,50 @@ async function cumbresLocales(pos) {
   } catch { return null; }
 }
 
+// Visibilidad según el relieve (Copernicus DEM vía Open-Meteo, gratuito):
+// para cada candidata se muestrea el perfil del terreno entre la cámara y
+// la cumbre y se compara el ángulo de la cumbre con el mayor ángulo del
+// terreno intermedio. Si el terreno intermedio sobresale más, la cumbre
+// queda tapada y no puede ser la de la foto. Verificado con el pack 3:
+// el Midi d'Ossau se ve y el Pico Palas queda tapado tras su macizo.
+async function anotarVisibilidad(pos, candidatas) {
+  const MUESTRAS = 16;
+  const puntos = [];
+  for (const c of candidatas) {
+    for (let i = 0; i <= MUESTRAS; i++) {
+      puntos.push([pos.lat + (c.lat - pos.lat) * i / MUESTRAS,
+                   pos.lon + (c.lon - pos.lon) * i / MUESTRAS]);
+    }
+  }
+  const elevaciones = [];
+  for (let i = 0; i < puntos.length; i += 100) {
+    const lote = puntos.slice(i, i + 100);
+    const url = 'https://api.open-meteo.com/v1/elevation?latitude=' +
+      lote.map(p => p[0].toFixed(5)).join(',') + '&longitude=' +
+      lote.map(p => p[1].toFixed(5)).join(',');
+    const respuesta = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!respuesta.ok) throw new Error('Open-Meteo ' + respuesta.status);
+    const datos = await respuesta.json();
+    elevaciones.push(...datos.elevation);
+  }
+  candidatas.forEach((c, idx) => {
+    if (!c.ele) return;
+    const perfil = elevaciones.slice(idx * (MUESTRAS + 1), (idx + 1) * (MUESTRAS + 1));
+    const altObs = (Number.isFinite(pos.altitud) ? pos.altitud : perfil[0]) + 2;
+    const total = c.distanciaKm * 1000;
+    const angulo = (ele, d) => Math.atan2(ele - altObs - (d * d) / (2 * 6371000), d) * 180 / Math.PI;
+    const angCumbre = angulo(c.ele, total);
+    let maxIntermedio = -90;
+    for (let i = 1; i < MUESTRAS; i++) {
+      const d = total * i / MUESTRAS;
+      if (d < 1000) continue; // la ladera inmediata no tapa el horizonte
+      maxIntermedio = Math.max(maxIntermedio, angulo(perfil[i], d));
+    }
+    c.margenRelieveDeg = Math.round((angCumbre - maxIntermedio) * 100) / 100;
+    c.visibleRelieve = c.margenRelieveDeg > -0.3; // margen por el DEM grueso
+  });
+}
+
 async function buscarCandidatas(pos, rumboCamara) {
   let cumbres = await consultarOverpass(pos, 60000);
   if (!cumbres) cumbres = await consultarOverpass(pos, 30000);
@@ -194,6 +238,7 @@ async function buscarCandidatas(pos, rumboCamara) {
       'guardados de esta zona. Reinténtalo en un momento');
   }
   const candidatas = puntuarCandidatas(cumbres, pos, rumboCamara);
+  try { await anotarVisibilidad(pos, candidatas); } catch { /* sin relieve: se sigue igual */ }
   candidatas.desdeCache = desdeCache;
   return candidatas;
 }
@@ -214,7 +259,8 @@ function pintarCandidatas(candidatas) {
   $('candidatas').innerHTML = candidatas.map(c =>
     `<li><strong>${c.nombre}</strong>${c.ele ? ` (${c.ele.toLocaleString('es-ES')} m)` : ''} — ` +
     `${c.distanciaKm.toLocaleString('es-ES')} km al ${cardinal(c.rumbo)} (${c.rumbo}°)` +
-    `${c.diferenciaDeg !== null ? `, ${c.posicionFoto} en la foto` : ''}</li>`).join('')
+    `${c.diferenciaDeg !== null ? `, ${c.posicionFoto} en la foto` : ''}` +
+    `${c.visibleRelieve === false ? ', tapada por el relieve' : ''}</li>`).join('')
     || '<li>Sin cumbres con nombre en 60 km a la redonda.</li>';
 }
 

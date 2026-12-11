@@ -25,7 +25,10 @@ function prompt(datos) {
       ? `, ${Math.abs(c.diferenciaDeg)}° a la ${c.diferenciaDeg < 0 ? 'izquierda' : 'derecha'} del centro (${c.posicionFoto})`
       : '') +
     (c.alturaAparenteDeg !== null && c.alturaAparenteDeg !== undefined
-      ? `, sobresale ${c.alturaAparenteDeg}° sobre el horizonte` : '')
+      ? `, sobresale ${c.alturaAparenteDeg}° sobre el horizonte` : '') +
+    (c.visibleRelieve === false
+      ? ', TAPADA por el terreno intermedio según el modelo de relieve: no puede verse en la foto'
+      : c.visibleRelieve === true ? ', visible según el modelo de relieve' : '')
   ).join('\n');
   return `Eres un experto en montañas de España. Te doy una foto hecha desde ` +
     `${posicion.lat.toFixed(5)}, ${posicion.lon.toFixed(5)}` +
@@ -37,6 +40,7 @@ function prompt(datos) {
     `Reglas estrictas:\n` +
     `- Elige la montaña principal SOLO de esa lista, escribiendo su nombre exactamente igual. Nunca inventes un nombre fuera de la lista.\n` +
     `- La principal es la que DOMINA el centro de la foto por su silueta y tamaño aparente, no necesariamente la más alta de la lista ni la más cercana: una cumbre altísima a un lado del encuadre es secundaria, y una aguja inconfundible en el centro manda aunque otra la supere en altitud.\n` +
+    `- Una candidata marcada como TAPADA por el relieve no puede ser ni la principal ni una visible, aunque su rumbo coincida con el centro: el terreno intermedio la oculta.\n` +
     `- Ten en cuenta la posición en la foto (izquierda/centro/derecha), la distancia y cuánto sobresale cada una.\n` +
     `- Si la foto no permite decidir, o ninguna candidata encaja con lo que se ve, di "no concluyente" y deja la principal a null. Es mejor dudar que inventar.\n` +
     `- No inventes altitudes ni distancias: usa solo las de la lista.\n` +
