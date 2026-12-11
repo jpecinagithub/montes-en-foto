@@ -1,9 +1,16 @@
 // Función serverless (Vercel): recibe foto + GPS + rumbo + candidatas y
-// pregunta a GLM-4.6V-Flash (Z.ai). La clave vive SOLO en la variable de
-// entorno ZAI_API_KEY del servidor; nunca en el código ni en el navegador.
+// pregunta a GLM-4.6V-Flash (Z.ai). Si está saturado (429) y existe
+// KERVYN_API_KEY, reintenta con Kervyn-Pro, que también acepta fotos.
+// Las claves viven SOLO en variables de entorno del servidor.
 
-const ENDPOINT = 'https://api.z.ai/api/paas/v4/chat/completions';
-const MODELO = 'glm-4.6v-flash';
+export const maxDuration = 60;
+
+const PROVEEDORES = [
+  { nombre: 'GLM-4.6V-Flash', endpoint: 'https://api.z.ai/api/paas/v4/chat/completions',
+    modelo: 'glm-4.6v-flash', variable: 'ZAI_API_KEY' },
+  { nombre: 'Kervyn-Pro', endpoint: 'https://api.kervyn.ai/v1/chat/completions',
+    modelo: 'Kervyn-Pro', variable: 'KERVYN_API_KEY' },
+];
 
 function prompt(datos) {
   const { posicion, rumbo, hora, candidatas } = datos;
@@ -60,10 +67,38 @@ function validar(r, candidatas) {
            explicacion: texto(r?.explicacion) };
 }
 
+async function preguntar(proveedor, clave, datos) {
+  const respuesta = await fetch(proveedor.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${clave}`,
+               'Accept-Language': 'es-ES,es' },
+    body: JSON.stringify({
+      model: proveedor.modelo, temperature: 0.2, max_tokens: 1200, stream: false,
+      messages: [{ role: 'user', content: [
+        { type: 'image_url', image_url: { url: datos.foto } },
+        { type: 'text', text: prompt(datos) },
+      ]}],
+    }),
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!respuesta.ok) {
+    const error = new Error(`${proveedor.nombre} respondió ${respuesta.status}`);
+    error.estado = respuesta.status;
+    throw error;
+  }
+  const cuerpo = await respuesta.json();
+  const contenido = cuerpo?.choices?.[0]?.message?.content;
+  const parsed = extraerJson(typeof contenido === 'string' ? contenido : '');
+  if (!parsed) throw new Error(`${proveedor.nombre} no devolvió JSON interpretable`);
+  return parsed;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ mensaje: 'Método no permitido.' });
-  const clave = process.env.ZAI_API_KEY;
-  if (!clave) {
+  const disponibles = PROVEEDORES
+    .map(p => ({ ...p, clave: process.env[p.variable] }))
+    .filter(p => p.clave);
+  if (!disponibles.length) {
     return res.status(503).json({
       codigo: 'SIN_CLAVE',
       mensaje: 'Falta la variable ZAI_API_KEY en el servidor: la foto no se ha analizado, ' +
@@ -75,37 +110,21 @@ export default async function handler(req, res) {
   if (!foto || !posicion || !Array.isArray(candidatas) || !candidatas.length) {
     return res.status(400).json({ mensaje: 'Faltan la foto, la posición o las candidatas.' });
   }
-  try {
-    const respuesta = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${clave}`,
-                 'Accept-Language': 'es-ES,es' },
-      body: JSON.stringify({
-        model: MODELO, temperature: 0.2, max_tokens: 1200, stream: false,
-        messages: [{ role: 'user', content: [
-          { type: 'image_url', image_url: { url: foto } },
-          { type: 'text', text: prompt(datos) },
-        ]}],
-      }),
-    });
-    if (respuesta.status === 429) {
-      return res.status(429).json({
-        codigo: 'SATURADO',
-        mensaje: 'El modelo gratuito está saturado ahora mismo. Espera un poco y reinténtalo; ' +
-                 'mientras tanto, estas son las candidatas cartográficas.',
-      });
+  let ultimoError = null;
+  for (const proveedor of disponibles) {
+    try {
+      const parsed = await preguntar(proveedor, proveedor.clave, datos);
+      return res.status(200).json({ ...validar(parsed, candidatas), modelo: proveedor.nombre });
+    } catch (e) {
+      ultimoError = e; // saturado o caído: se prueba el siguiente proveedor
     }
-    if (!respuesta.ok) {
-      return res.status(502).json({ mensaje: `Z.ai respondió ${respuesta.status}. Reinténtalo en un momento.` });
-    }
-    const cuerpo = await respuesta.json();
-    const contenido = cuerpo?.choices?.[0]?.message?.content;
-    const parsed = extraerJson(typeof contenido === 'string' ? contenido : '');
-    if (!parsed) {
-      return res.status(502).json({ mensaje: 'El modelo no devolvió una respuesta interpretable. Reinténtalo.' });
-    }
-    return res.status(200).json(validar(parsed, candidatas));
-  } catch {
-    return res.status(502).json({ mensaje: 'No se ha podido contactar con Z.ai. Revisa la conexión.' });
   }
+  if (ultimoError?.estado === 429) {
+    return res.status(429).json({
+      codigo: 'SATURADO',
+      mensaje: 'El modelo gratuito está saturado ahora mismo. Espera un poco y reinténtalo; ' +
+               'mientras tanto, estas son las candidatas cartográficas.',
+    });
+  }
+  return res.status(502).json({ mensaje: 'Ningún modelo ha respondido. Reinténtalo en un momento.' });
 }

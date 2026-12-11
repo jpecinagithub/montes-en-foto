@@ -209,7 +209,8 @@ function pintarResultado(r, candidatas) {
   $('tituloResultado').textContent = principal ? `🏔️ ${principal.nombre}` : 'No se puede asegurar qué monte es';
   const etiquetas = { seguro: '✅ Identificación segura', probable: '🟡 Identificación probable',
                       'no concluyente': '⚠️ No concluyente' };
-  $('confianza').textContent = etiquetas[r.confianza] || r.confianza || '';
+  $('confianza').textContent = (etiquetas[r.confianza] || r.confianza || '') +
+    (r.modelo ? ` · analizado con ${r.modelo}` : '');
   let html = '';
   if (principal) html += `<p>${principal.ele ? principal.ele.toLocaleString('es-ES') + ' m de altitud · ' : ''}` +
     `${principal.distanciaKm.toLocaleString('es-ES')} km al ${cardinal(principal.rumbo)}.</p>`;
