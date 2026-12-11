@@ -270,7 +270,9 @@ async function generarHorizonte(pos, rumboCamara, candidatas) {
     let carril = 0;
     while (carriles[carril] !== undefined && lx - ancho / 2 < carriles[carril] + 8) carril++;
     carriles[carril] = lx + ancho / 2;
-    const ly = Math.max(cy - 16 - carril * 26, 22);
+    const ly = 24 + carril * 26;
+    ctx.strokeStyle = 'rgba(16,35,28,.45)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(lx, ly + 5); ctx.stroke();
     ctx.strokeStyle = 'rgba(220,235,245,.9)'; ctx.lineWidth = 4;
     ctx.strokeText(etiqueta, lx, ly);
     ctx.fillStyle = '#10231c';
