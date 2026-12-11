@@ -72,3 +72,5 @@ Para probar la función serverless en local, usa `vercel dev` con
 `ZAI_API_KEY` en `.env.local` (nunca lo subas al repo).
 
 Datos de cumbres: © colaboradores de OpenStreetMap (ODbL).
+
+Respaldo de cumbres: si OpenStreetMap (Overpass) está saturado, la app usa `cumbres-es.json`, 9.413 montes de España de Wikidata (CC0).
