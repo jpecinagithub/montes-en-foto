@@ -30,7 +30,7 @@ export function alturaAparenteDeg(distM, eleCumbre, eleObservador) {
 }
 
 export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {}) {
-  const max = opciones.max ?? 12;
+  const max = opciones.max ?? 16;
   const cono = opciones.conoDeg ?? 55;
   const eleObs = posicion.altitud;
   const vistas = new Map();
@@ -44,10 +44,10 @@ export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {})
     const aparente = alturaAparenteDeg(dist, c.ele, eleObs);
     // Puntuación: manda cuánto sobresale en el horizonte; penalizan salirse del
     // centro del encuadre y estar muy lejos. Sin altitud, se estima por distancia.
-    let puntos = (aparente !== null ? aparente * 12 : 6)
+    let puntos = (aparente !== null ? aparente * 8 : 6)
                - (dif !== null ? Math.abs(dif) * 0.18 : 0)
-               - (dist / 1000) * 0.06
-               + (Number.isFinite(c.ele) ? c.ele / 1500 : 0);
+               - (dist / 1000) * 0.03
+               + (Number.isFinite(c.ele) ? c.ele / 350 : 0);
     const candidata = {
       nombre: c.nombre, lat: c.lat, lon: c.lon,
       ele: Number.isFinite(c.ele) ? Math.round(c.ele) : null,
@@ -61,5 +61,14 @@ export function puntuarCandidatas(cumbres, posicion, rumboCamara, opciones = {})
     const previa = vistas.get(c.nombre.toLowerCase());
     if (!previa || candidata.puntos > previa.puntos) vistas.set(c.nombre.toLowerCase(), candidata);
   }
-  return [...vistas.values()].sort((a, b) => b.puntos - a.puntos).slice(0, max);
+  const ordenadas = [...vistas.values()].sort((a, b) => b.puntos - a.puntos);
+  const elegidas = ordenadas.slice(0, max);
+  // La cumbre más alta del cono entra siempre: suele ser la principal aunque
+  // esté lejos y las sierras cercanas sobresalgan más en el horizonte.
+  const masAlta = ordenadas.filter(c => c.ele !== null)
+    .sort((a, b) => b.ele - a.ele)[0];
+  if (masAlta && !elegidas.includes(masAlta) && elegidas.length) {
+    elegidas[elegidas.length - 1] = masAlta;
+  }
+  return elegidas;
 }
