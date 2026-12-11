@@ -142,7 +142,7 @@ async function consultarOverpass(pos, radio) {
       if (datos && Array.isArray(datos.cumbres)) return datos.cumbres;
     }
   } catch { /* sin intermediario: directo */ }
-  const consulta = `[out:json][timeout:40];node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});out body;`;
+  const consulta = `[out:json][timeout:40];(node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});node["natural"="volcano"]["name"](around:${radio},${pos.lat},${pos.lon}));out body;`;
   const intentos = SERVIDORES_OVERPASS.map(async servidor => {
     const respuesta = await fetch(servidor, {
       method: 'POST',

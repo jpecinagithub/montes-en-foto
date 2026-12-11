@@ -38,7 +38,7 @@ export default async function handler(req, res) {
       Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     return res.status(400).json({ error: 'Faltan lat/lon válidos.' });
   }
-  const consulta = `[out:json][timeout:40];node["natural"="peak"]["name"](around:${radio},${lat},${lon});out body;`;
+  const consulta = `[out:json][timeout:40];(node["natural"="peak"]["name"](around:${radio},${lat},${lon});node["natural"="volcano"]["name"](around:${radio},${lat},${lon}));out body;`;
   try {
     const cumbres = await Promise.any(SERVIDORES.map(s => consultar(s, consulta)));
     // Las cumbres no se mueven: caché CDN de un día por zona.
