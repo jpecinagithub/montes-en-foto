@@ -327,6 +327,9 @@ function pintarResultado(r, candidatas) {
   const actualizarTexto = () => {
     textoParaEscuchar = [$('tituloResultado').textContent, $('confianza').textContent,
       $('cuerpoResultado').innerText].join('. ');
+    const enlace = $('compartirWhatsapp');
+    if (enlace) enlace.href = 'https://wa.me/?text=' +
+      encodeURIComponent(textoParaEscuchar + '\n\nIdentificado con Montes en foto: https://montes-en-foto.vercel.app/');
   };
   actualizarTexto();
   $('resultado').scrollIntoView({ behavior: 'smooth' });
@@ -439,6 +442,20 @@ $('escuchar').addEventListener('click', () => {
   const u = new SpeechSynthesisUtterance(textoParaEscuchar);
   u.lang = 'es-ES';
   speechSynthesis.speak(u);
+});
+
+let eventoInstalacion = null;
+window.addEventListener('beforeinstallprompt', evento => {
+  evento.preventDefault();
+  eventoInstalacion = evento;
+  $('instalar').hidden = false;
+});
+$('instalar').addEventListener('click', async () => {
+  if (!eventoInstalacion) return;
+  eventoInstalacion.prompt();
+  await eventoInstalacion.userChoice;
+  eventoInstalacion = null;
+  $('instalar').hidden = true;
 });
 
 iniciarCamara();

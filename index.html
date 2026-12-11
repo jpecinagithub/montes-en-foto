@@ -6,8 +6,20 @@
 <meta name="theme-color" content="#14342b">
 <title>Montes en foto</title>
 <meta name="description" content="Haz una foto y descubre qué montañas tienes delante, con GPS, brújula y cartografía.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="🏔️ Montes en foto">
+<meta property="og:description" content="Haz una foto y descubre qué montañas tienes delante, con GPS, brújula y cartografía.">
+<meta property="og:url" content="https://montes-en-foto.vercel.app/">
+<meta property="og:image" content="https://montes-en-foto.vercel.app/og-image.png">
+<meta name="twitter:card" content="summary">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Montes">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -36,6 +48,7 @@
     <label class="boton-secundario" for="subirFoto">Subir una foto</label>
     <input id="subirFoto" type="file" accept="image/*" hidden>
     <button id="activarBrujula" class="boton-secundario" type="button">Activar brújula</button>
+    <button id="instalar" class="boton-secundario" type="button" hidden>📲 Instalar la app</button>
     <button id="otraFoto" class="boton-secundario" type="button" hidden>Otra foto</button>
   </div>
 
@@ -54,7 +67,10 @@
     <h2 id="tituloResultado"></h2>
     <p id="confianza" class="confianza"></p>
     <div id="cuerpoResultado"></div>
-    <button id="escuchar" class="boton-secundario" type="button">🔊 Escuchar el resultado</button>
+    <div class="acciones">
+      <button id="escuchar" class="boton-secundario" type="button">🔊 Escuchar el resultado</button>
+      <a id="compartirWhatsapp" class="boton-secundario whatsapp" target="_blank" rel="noopener">💬 Compartir por WhatsApp</a>
+    </div>
     <h3>Cumbres candidatas consideradas</h3>
     <ol id="candidatas"></ol>
     <p class="fuente">Cumbres: © colaboradores de OpenStreetMap. La identificación combina foto, GPS, rumbo y cartografía; si la confianza no es alta, tómalo como orientación, no como certeza.</p>

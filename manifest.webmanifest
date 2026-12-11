@@ -1,11 +1,1 @@
-{
-  "name": "Montes en foto",
-  "short_name": "Montes",
-  "description": "Identifica las montañas de una foto con GPS, brújula y cartografía.",
-  "lang": "es",
-  "start_url": ".",
-  "display": "standalone",
-  "background_color": "#0e241e",
-  "theme_color": "#14342b",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
-}
+{"background_color":"#0e241e","description":"Identifica las montañas de una foto con GPS, brújula y cartografía.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icon-maskable-512.png","type":"image/png"},{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"lang":"es","name":"Montes en foto","orientation":"portrait","scope":".","short_name":"Montes","start_url":".","theme_color":"#14342b"}

@@ -1,7 +1,7 @@
 // Red primero, caché como respaldo: así las actualizaciones llegan al
 // recargar y la app sigue abriendo sin cobertura en el monte.
 const CACHE = 'montes-en-foto-v2';
-const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'geo.js', 'exif.js', 'manifest.webmanifest', 'icon.svg'];
+const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'geo.js', 'exif.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
 });
