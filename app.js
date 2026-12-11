@@ -1,4 +1,5 @@
 import { puntuarCandidatas } from './geo.js';
+import { leerExif } from './exif.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), fotoPrevia = $('fotoPrevia'), aviso = $('aviso');
@@ -272,7 +273,21 @@ $('subirFoto').addEventListener('change', async e => {
   fotoSubida = await reducirImagen(file);
   fotoPrevia.src = fotoSubida; fotoPrevia.hidden = false; video.hidden = true;
   $('otraFoto').hidden = false;
-  decir('Foto cargada. Si la hiciste en otro sitio, ajusta la posición y el rumbo a mano antes de identificar.');
+  // Si la foto trae GPS/rumbo en el EXIF (típico de fotos del móvil), se
+  // rellenan los campos manuales: mandan sobre el GPS/brújula actuales.
+  let exif = null;
+  try { exif = leerExif(await file.arrayBuffer()); } catch { exif = null; }
+  if (exif) {
+    $('latManual').value = exif.lat.toFixed(6);
+    $('lonManual').value = exif.lon.toFixed(6);
+    if (exif.altitud !== null) $('altManual').value = Math.round(exif.altitud);
+    if (exif.rumbo !== null) $('rumboManual').value = Math.round(exif.rumbo);
+    decir('Foto cargada con su posición GPS' +
+      (exif.rumbo !== null ? ` y rumbo ${Math.round(exif.rumbo)}°` : '') +
+      ' leídos de la propia foto. Pulsa «Identificar montes».');
+  } else {
+    decir('Foto cargada, pero no trae posición GPS dentro. Ajusta la posición y el rumbo a mano antes de identificar, o se usarán los de este dispositivo.');
+  }
 });
 $('otraFoto').addEventListener('click', () => {
   fotoSubida = null; fotoPrevia.hidden = true; video.hidden = false;
