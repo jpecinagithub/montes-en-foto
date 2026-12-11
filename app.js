@@ -98,32 +98,75 @@ function reducirImagen(file) {
 }
 
 /* ---------- Candidatas (OpenStreetMap / Overpass) ---------- */
-async function buscarCandidatas(pos, rumboCamara) {
-  const radio = 60000;
+// Espejos públicos globales de Overpass. El principal (overpass-api.de) va
+// último: su política desaconseja usarlo desde apps y se satura a menudo.
+const SERVIDORES_OVERPASS = [
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter',
+  'https://overpass.osm.jp/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
+
+function claveCache(pos) {
+  const redondea = v => (Math.round(v / 0.05) * 0.05).toFixed(2);
+  return `montes-cumbres-${redondea(pos.lat)}-${redondea(pos.lon)}`;
+}
+
+function leerCache(pos) {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(claveCache(pos)) || 'null');
+    if (!guardado || !Array.isArray(guardado.cumbres)) return null;
+    if (Date.now() - guardado.cuando > 7 * 24 * 3600 * 1000) return null;
+    return guardado.cumbres;
+  } catch { return null; }
+}
+
+function guardarCache(pos, cumbres) {
+  try {
+    localStorage.setItem(claveCache(pos),
+      JSON.stringify({ cuando: Date.now(), cumbres }));
+  } catch { /* sin espacio o sin permiso: la caché es solo un extra */ }
+}
+
+async function consultarOverpass(pos, radio) {
   const consulta = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});out body;`;
-  // El servidor público de Overpass a veces se satura: probamos espejos.
-  const servidores = ['https://overpass-api.de/api/interpreter',
-                      'https://overpass.kumi.systems/api/interpreter'];
-  let datos = null, ultimoError = null;
-  for (const servidor of servidores) {
+  for (const servidor of SERVIDORES_OVERPASS) {
     try {
       const respuesta = await fetch(servidor, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'data=' + encodeURIComponent(consulta),
+        signal: AbortSignal.timeout(12000),
       });
-      if (!respuesta.ok) throw new Error('Overpass respondió ' + respuesta.status);
-      datos = await respuesta.json();
-      if (!Array.isArray(datos.elements)) throw new Error('respuesta sin cumbres');
-      break;
-    } catch (e) { ultimoError = e; datos = null; }
+      if (!respuesta.ok) continue;
+      const datos = await respuesta.json().catch(() => null);
+      if (!datos || !Array.isArray(datos.elements)) continue;
+      return datos.elements.map(n => ({
+        nombre: n.tags?.name, lat: n.lat, lon: n.lon,
+        ele: n.tags?.ele ? parseFloat(String(n.tags.ele).replace(',', '.')) : null,
+      })).filter(c => c.nombre);
+    } catch { /* saturado o sin respuesta: siguiente espejo */ }
   }
-  if (!datos) throw new Error('OpenStreetMap está saturado ahora mismo (' + ultimoError.message + '); reinténtalo en un momento');
-  const cumbres = datos.elements.map(n => ({
-    nombre: n.tags?.name, lat: n.lat, lon: n.lon,
-    ele: n.tags?.ele ? parseFloat(String(n.tags.ele).replace(',', '.')) : null,
-  }));
-  return puntuarCandidatas(cumbres, pos, rumboCamara);
+  return null;
+}
+
+async function buscarCandidatas(pos, rumboCamara) {
+  let cumbres = await consultarOverpass(pos, 60000);
+  if (!cumbres) cumbres = await consultarOverpass(pos, 30000);
+  let desdeCache = false;
+  if (cumbres) {
+    guardarCache(pos, cumbres);
+  } else {
+    cumbres = leerCache(pos);
+    desdeCache = Boolean(cumbres);
+  }
+  if (!cumbres) {
+    throw new Error('OpenStreetMap está saturado ahora mismo y no tengo datos ' +
+      'guardados de esta zona. Reinténtalo en un momento');
+  }
+  const candidatas = puntuarCandidatas(cumbres, pos, rumboCamara);
+  candidatas.desdeCache = desdeCache;
+  return candidatas;
 }
 
 /* ---------- Posición efectiva (manual o sensores) ---------- */
@@ -191,7 +234,8 @@ async function identificar() {
       $('cuerpoResultado').innerHTML = '';
       return;
     }
-    decir(`Analizando la foto con ${candidatas.length} candidatas…`);
+    decir(`Analizando la foto con ${candidatas.length} candidatas…` +
+      (candidatas.desdeCache ? ' (cumbres guardadas de una visita anterior: OpenStreetMap no responde)' : ''));
     const respuesta = await fetch('/api/identificar', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ foto, posicion: pos, rumbo: rumboFinal,
