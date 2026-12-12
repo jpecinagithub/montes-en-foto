@@ -20,7 +20,8 @@ const PROVEEDORES = [
 
 // Segunda opinión: Qwen3.8-Flash-Next en AI Horde (voluntarios, gratuito).
 // Acertó el Maigmó donde Groq fluctúa (11-dic-2026), pero tarda ~1 min en
-// cola: solo se consulta si el primer modelo no dice «seguro».
+// cola: solo se consulta si el primer modelo no dice «seguro» o si salta la
+// salvaguarda de primer plano (ver handler).
 const SEGUNDA_OPINION = { nombre: 'Qwen3.8-Flash-Next (AI Horde)',
   endpoint: 'https://oai.aihorde.net/v1/chat/completions',
   modelo: 'Qwen/Qwen3.8-Flash-Next', variable: 'AIHORDE_API_KEY', timeoutMs: 100000 };
@@ -150,9 +151,19 @@ export default async function handler(req, res) {
       const parsed = await preguntar(proveedor, proveedor.clave, datos);
       const resultado = { ...validar(parsed, candidatas), modelo: proveedor.nombre };
       const claveHorde = process.env[SEGUNDA_OPINION.variable] || '0000000000'; // anónima si no hay clave
-      if (resultado.confianza !== 'seguro' && claveHorde) {
+      // Salvaguarda de primer plano: si el modelo elige como principal una
+      // colina marcada COLINA DE PRIMER PLANO, su «seguro» no se acepta sin
+      // segunda opinión, aunque lo diga con total confianza. Pasó dos veces
+      // con el Maigmó: GPT-4o mini (11-dic-2026) y Groq (12-dic-2026)
+      // eligieron Bec del Águila «seguro» y la segunda opinión ni saltó.
+      const candidataPrincipal = candidatas.find(c => resultado.principal &&
+        c.nombre.toLowerCase() === resultado.principal.toLowerCase());
+      const sospechosaPrimerPlano = !!candidataPrincipal?.primerPlano;
+      if ((resultado.confianza !== 'seguro' || sospechosaPrimerPlano) && claveHorde) {
+        let segundaObtenida = false;
         try {
           const segunda = validar(await preguntar(SEGUNDA_OPINION, claveHorde, datos), candidatas);
+          segundaObtenida = !!segunda.principal;
           if (segunda.principal && resultado.principal &&
               segunda.principal.toLowerCase() === resultado.principal.toLowerCase()) {
             resultado.confianza = 'seguro';
@@ -191,6 +202,14 @@ export default async function handler(req, res) {
           }
           resultado.segundaOpinion = segunda.principal;
         } catch { /* sin voluntarios o cola larga: se queda la primera opinión */ }
+        if (sospechosaPrimerPlano && !segundaObtenida) {
+          // Sin segunda opinión que lo respalde, una colina de primer plano
+          // elegida como principal no puede darse por segura.
+          if (resultado.confianza === 'seguro') resultado.confianza = 'probable';
+          resultado.explicacion = (resultado.explicacion + ' ').trim() +
+            ' Salvaguarda: la principal es una colina de primer plano y no se' +
+            ' pudo obtener segunda opinión, así que no se da por segura.';
+        }
       }
       return res.status(200).json(resultado);
     } catch (e) {
