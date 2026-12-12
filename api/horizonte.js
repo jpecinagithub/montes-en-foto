@@ -6,6 +6,7 @@
 // de peticiones (verificado el 11-dic-2026).
 
 import { obtenerElevaciones } from './_mdt.js';
+import { proteger } from './_limite.js';
 
 export const maxDuration = 60;
 
@@ -20,6 +21,7 @@ function destino(pos, rumbo, metros) {
 }
 
 export default async function handler(req, res) {
+  if (proteger(req, res, { clave: 'horizonte', maxHora: 120, maxDia: 600 })) return;
   const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon);
   const rumbo = parseFloat(req.query.rumbo), alt = parseFloat(req.query.alt);
   if (![lat, lon, rumbo].every(Number.isFinite)) {

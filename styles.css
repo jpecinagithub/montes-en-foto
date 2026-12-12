@@ -24,7 +24,8 @@ button,label.boton-secundario{font:inherit;cursor:pointer}
 .resultado h2{margin-top:0;font-size:1.7rem}
 .confianza{font-weight:700}
 .resultado li{margin:.35rem 0}
-.fuente,footer{color:var(--suave);font-size:.9rem}
+.fuente,footer,.privacidad{color:var(--suave);font-size:.9rem}
+.privacidad{margin:.5rem 0 0;text-align:center}
 footer{text-align:center;padding-bottom:24px}
 
 [hidden]{display:none!important}

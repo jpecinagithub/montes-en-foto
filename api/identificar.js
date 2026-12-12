@@ -7,6 +7,8 @@
 // Kervyn-Pro, cuya alpha cierra el 14-dic-2026). Solo se usan los que
 // tengan clave en el entorno. Las claves viven SOLO en variables de entorno.
 
+import { proteger } from './_limite.js';
+
 export const maxDuration = 120;
 
 const PROVEEDORES = [
@@ -130,6 +132,8 @@ async function preguntar(proveedor, clave, datos) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ mensaje: 'Método no permitido.' });
+  // Antiabuso: esta llamada gasta el presupuesto de los modelos.
+  if (proteger(req, res, { clave: 'identificar', maxHora: 15, maxDia: 40, comprobarOrigen: true })) return;
   const disponibles = PROVEEDORES
     .map(p => ({ ...p, clave: process.env[p.variable] }))
     .filter(p => p.clave);
@@ -144,6 +148,14 @@ export default async function handler(req, res) {
   const { foto, posicion, candidatas } = datos;
   if (!foto || !posicion || !Array.isArray(candidatas) || !candidatas.length) {
     return res.status(400).json({ mensaje: 'Faltan la foto, la posición o las candidatas.' });
+  }
+  // La app envía la foto a 960 px (~200 KB) y el horizonte pequeño: nada
+  // legítimo se acerca a estos topes, que cortan payloads abusivos.
+  if (typeof foto !== 'string' || foto.length > 1_600_000 ||
+      (datos.horizonte && String(datos.horizonte).length > 1_600_000) ||
+      candidatas.length > 40) {
+    return res.status(413).json({ codigo: 'DEMASIADO_GRANDE',
+      mensaje: 'La foto es demasiado grande para analizarla. Prueba con una imagen más pequeña.' });
   }
   let ultimoError = null;
   for (const proveedor of disponibles) {

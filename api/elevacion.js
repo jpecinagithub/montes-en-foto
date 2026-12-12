@@ -7,10 +7,12 @@
 // GET  ?lat=42.7,42.8&lon=-0.58,-0.59 (mismo formato, para pruebas)
 
 import { obtenerElevaciones } from './_mdt.js';
+import { proteger } from './_limite.js';
 
 export const maxDuration = 60;
 
 export default async function handler(req, res) {
+  if (proteger(req, res, { clave: 'elevacion', maxHora: 180, maxDia: 900 })) return;
   let puntos = null;
   try {
     if (req.method === 'POST') {

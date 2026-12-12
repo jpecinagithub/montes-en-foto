@@ -504,7 +504,7 @@ function pintarResultado(r, candidatas) {
         texto.textContent = historia.extracto + ' ';
         const enlace = document.createElement('a');
         enlace.href = historia.url; enlace.target = '_blank'; enlace.rel = 'noopener';
-        enlace.textContent = `(${historia.titulo}, Wikipedia)`;
+        enlace.textContent = `(${historia.titulo}, Wikipedia, CC BY-SA)`;
         hueco.append(texto, enlace);
       } else {
         hueco.innerHTML = '<em>Sin artículo fiable en Wikipedia para esta cumbre: no invento su historia.</em>';

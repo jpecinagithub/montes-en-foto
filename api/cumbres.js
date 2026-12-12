@@ -11,6 +11,8 @@
 // (base de datos caída en su servidor) y overpass.osm.jp cierra la
 // conexión: quedan al final por si se recuperan.
 
+import { proteger } from './_limite.js';
+
 export const maxDuration = 90;
 
 const SERVIDORES = [
@@ -42,6 +44,7 @@ async function consultar(servidor, consulta, senal) {
 }
 
 export default async function handler(req, res) {
+  if (proteger(req, res, { clave: 'cumbres', maxHora: 120, maxDia: 600 })) return;
   const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon);
   const radio = Math.min(80000, Math.max(5000, parseInt(req.query.radio) || 60000));
   if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
