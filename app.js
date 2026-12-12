@@ -7,6 +7,7 @@ let posicion = null;      // {lat, lon, altitud, precision}
 let rumbo = null;         // grados, 0 = norte
 let rumboFiable = false;
 let fotoSubida = null;    // data URL
+let insigniaFoto = { gps: false, rumbo: false }; // insignias fijadas por el EXIF de la foto subida
 let textoParaEscuchar = '';
 let campoHorizontalDeg = 75; // encuadre típico de móvil; el EXIF lo afina
 
@@ -32,9 +33,9 @@ function iniciarGps() {
     p => {
       posicion = { lat: p.coords.latitude, lon: p.coords.longitude,
                    altitud: p.coords.altitude, precision: p.coords.accuracy };
-      $('estadoGps').textContent = `📍 GPS ±${Math.round(p.coords.accuracy)} m`;
+      if (!insigniaFoto.gps) $('estadoGps').textContent = `📍 GPS ±${Math.round(p.coords.accuracy)} m`;
     },
-    () => { $('estadoGps').textContent = '📍 GPS no disponible'; },
+    () => { if (!insigniaFoto.gps) $('estadoGps').textContent = '📍 GPS no disponible'; },
     { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
   );
 }
@@ -52,7 +53,9 @@ function alOrientar(e) {
     rumbo = (rumbo + dif * 0.25 + 360) % 360;
   }
   rumboFiable = true;
-  $('estadoBrujula').textContent = `🧭 Mirando al ${cardinal(rumbo)} (${Math.round(rumbo)}°)`;
+  if (!insigniaFoto.rumbo) {
+    $('estadoBrujula').textContent = `🧭 Mirando al ${cardinal(rumbo)} (${Math.round(rumbo)}°)`;
+  }
 }
 
 async function activarBrujula() {
@@ -156,13 +159,13 @@ async function anotarFoto(fotoDataUrl, candidatas, encuadreDeg) {
 }
 
 /* ---------- Candidatas (OpenStreetMap / Overpass) ---------- */
-// Espejos públicos globales de Overpass. El principal (overpass-api.de) va
-// último: su política desaconseja usarlo desde apps y se satura a menudo.
+// Espejos públicos globales de Overpass (mismo orden que api/cumbres.js:
+// los que responden primero; private.coffee estaba caído el 12-dic-2026).
 const SERVIDORES_OVERPASS = [
-  'https://overpass.private.coffee/api/interpreter',
   'https://maps.vk.com/osm/tools/overpass/api/interpreter',
-  'https://overpass.osm.jp/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.osm.jp/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ];
 
 function claveCache(pos) {
@@ -193,13 +196,13 @@ async function consultarOverpass(pos, radio) {
   try {
     const lat = pos.lat.toFixed(3), lon = pos.lon.toFixed(3);
     const respuesta = await fetch(`/api/cumbres?v=2&lat=${lat}&lon=${lon}&radio=${radio}`,
-      { signal: AbortSignal.timeout(55000) });
+      { signal: AbortSignal.timeout(80000) });
     if (respuesta.ok) {
       const datos = await respuesta.json().catch(() => null);
       if (datos && Array.isArray(datos.cumbres)) return datos.cumbres;
     }
   } catch { /* sin intermediario: directo */ }
-  const consulta = `[out:json][timeout:40];(node["natural"="peak"]["name"](around:${radio},${pos.lat},${pos.lon});node["natural"="volcano"]["name"](around:${radio},${pos.lat},${pos.lon}));out body;`;
+  const consulta = `[out:json][timeout:60];node["natural"~"^(peak|volcano)$"]["name"](around:${radio},${pos.lat},${pos.lon});out body;`;
   const intentos = SERVIDORES_OVERPASS.map(async servidor => {
     const respuesta = await fetch(servidor, {
       method: 'POST',
@@ -602,17 +605,31 @@ $('subirFoto').addEventListener('change', async e => {
     if (exif.altitud !== null) $('altManual').value = Math.round(exif.altitud);
     if (exif.rumbo !== null) $('rumboManual').value = Math.round(exif.rumbo);
     if (exif.campoHorizontalDeg) campoHorizontalDeg = exif.campoHorizontalDeg;
+    // Las insignias reflejan lo que manda: la posición y el rumbo de la
+    // foto, no los sensores del dispositivo (que pueden no estar activos).
+    insigniaFoto = { gps: true, rumbo: exif.rumbo !== null };
+    $('estadoGps').textContent = '📍 GPS de la foto';
+    if (exif.rumbo !== null) {
+      $('estadoBrujula').textContent =
+        `🧭 Rumbo de la foto: ${cardinal(exif.rumbo)} (${Math.round(exif.rumbo)}°)`;
+    }
     decir('Foto cargada con su posición GPS' +
       (exif.rumbo !== null ? ` y rumbo ${Math.round(exif.rumbo)}°` : '') +
       (exif.campoHorizontalDeg ? `, encuadre de ${exif.campoHorizontalDeg}°` : '') +
       ' leídos de la propia foto. Pulsa «Identificar montes».');
   } else {
+    insigniaFoto = { gps: false, rumbo: false };
+    $('estadoGps').textContent = '📍 Buscando GPS…';
+    $('estadoBrujula').textContent = '🧭 Brújula sin activar';
     decir('Foto cargada, pero no trae posición GPS dentro. Ajusta la posición y el rumbo a mano antes de identificar, o se usarán los de este dispositivo.');
   }
 });
 $('otraFoto').addEventListener('click', () => {
   fotoSubida = null; fotoPrevia.hidden = true; video.hidden = false;
   $('otraFoto').hidden = true; $('resultado').hidden = true; decir('');
+  insigniaFoto = { gps: false, rumbo: false };
+  $('estadoGps').textContent = '📍 Buscando GPS…';
+  $('estadoBrujula').textContent = '🧭 Brújula sin activar';
 });
 $('escuchar').addEventListener('click', () => {
   if (!textoParaEscuchar) return;
